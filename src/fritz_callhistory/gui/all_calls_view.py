@@ -204,6 +204,9 @@ class AllCallsView(QWidget):
         """Lädt die Liste unter Beibehaltung des aktuellen Filters neu (z.B. nach einem Sync)."""
         self._reload()
 
+    def search_text(self) -> str:
+        return self._search_edit.text()
+
     def set_search_text(self, text: str) -> None:
         set_search_text_silently(self._search_edit, self._search_timer, text)
 

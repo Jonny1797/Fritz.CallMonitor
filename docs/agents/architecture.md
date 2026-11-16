@@ -5,6 +5,7 @@ Package: `src/fritz_callhistory/`.
 | Module | Role |
 |---|---|
 | `fritz/client.py` | Thin wrapper around `fritzconnection` (TR-064); returns its own `FritzCallListEntry`, never fritzconnection's `Call`. See [fritzbox.md](fritzbox.md). |
+| `gui/main_layout.py` / `gui/classic_layout.py` | `MainLayout`: the interface of the main window's central area (`reload`, `focus_search`, `dial_selected`, `show_person`, Live call hooks, `filter_state`, Telefonbuch import/export, signals `call_requested` / `unseen_counts_changed` / `live_call_ended` / `backup_requested` / `restore_requested`). `MainWindow` talks to its central area only through it; `ClassicLayout` (the three tabs) is the first implementation. |
 | `gui/live_calls.py` | Pure `LiveCall` / `LiveCallState` for Live calls in Alle Anrufe (state, label/icon, new-missed?); the model holds `CallWithContact \| LiveCall`. |
 | `fritz/call_types.py` | Pure `CallType` enum (Box codes only) + helpers (missed?, outgoing?, counterparty number, label, icon). No fritzconnection import. |
 | `fritz/callmonitor.py` | Raw TCP call-monitor protocol (port 1012). See [fritzbox.md](fritzbox.md). |

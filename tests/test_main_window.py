@@ -95,14 +95,14 @@ def test_sync_runs_automatically_on_startup(qtbot, connection):
 def test_sync_finished_clears_ended_live_calls(qtbot, connection):
     window = _make_window(connection, sync=lambda: (0, 0))
     qtbot.addWidget(window)
-    window._calls_tab.on_live_ring("1", "030 1234567", "069987654")
-    window._calls_tab.on_live_disconnected("1")
-    assert window._calls_tab.all_calls_view._model.rowCount() == 1
+    window._layout._calls_tab.on_live_ring("1", "030 1234567", "069987654")
+    window._layout._calls_tab.on_live_disconnected("1")
+    assert window._layout._calls_tab.all_calls_view._model.rowCount() == 1
 
     window._sync_action.trigger()
     qtbot.waitUntil(lambda: "abgeschlossen" in window.statusBar().currentMessage(), timeout=3000)
 
-    assert window._calls_tab.all_calls_view._model.rowCount() == 0
+    assert window._layout._calls_tab.all_calls_view._model.rowCount() == 0
 
 
 def test_sync_action_shows_error_on_failure(qtbot, connection):
@@ -321,7 +321,7 @@ def test_close_while_box_import_running_defers_until_import_finishes(qtbot, conn
     window = _make_window(connection, import_from_box=slow_import)
     qtbot.addWidget(window)
     window.show()
-    window._phonebook_tab.import_from_box([0])
+    window._layout._phonebook_tab.import_from_box([0])
     qtbot.waitUntil(
         lambda: window.background_tasks.is_running("box-import"), timeout=2000
     )
@@ -690,12 +690,12 @@ def test_open_contact_requested_navigates_to_contact(qtbot, connection, mocker):
 
     window._on_ring("0", "030 1234567", "069987654")
     popup = window._incoming_call_popups["0"]
-    window._tabs.setCurrentIndex(2)
+    window._layout._tabs.setCurrentIndex(2)
 
     popup.open_contact_requested.emit(contact_id)
 
-    assert window._tabs.currentIndex() == 0
-    contacts_view = window._calls_tab.contacts_view
+    assert window._layout._tabs.currentIndex() == 0
+    contacts_view = window._layout._calls_tab.contacts_view
     assert contacts_view._table.selectionModel().selectedRows()[0].row() == 0
 
 
@@ -715,10 +715,10 @@ def test_main_window_has_three_tabs(qtbot, connection):
     window = _make_window(connection)
     qtbot.addWidget(window)
 
-    assert window._tabs.count() == 3
-    assert window._tabs.tabText(0) == "Alle Anrufe"
-    assert window._tabs.tabText(1) == "Anrufbeantworter"
-    assert window._tabs.tabText(2) == "Telefonbuch"
+    assert window._layout._tabs.count() == 3
+    assert window._layout._tabs.tabText(0) == "Alle Anrufe"
+    assert window._layout._tabs.tabText(1) == "Anrufbeantworter"
+    assert window._layout._tabs.tabText(2) == "Telefonbuch"
 
 
 def test_all_calls_tab_label_shows_new_missed_count_on_startup(qtbot, connection):
@@ -741,21 +741,21 @@ def test_all_calls_tab_label_shows_new_missed_count_on_startup(qtbot, connection
     window = _make_window(connection)
     qtbot.addWidget(window)
 
-    assert window._tabs.tabText(0) == "Alle Anrufe (1 neu verpasst)"
+    assert window._layout._tabs.tabText(0) == "Alle Anrufe (1 neu verpasst)"
 
 
 def test_all_calls_tab_label_stays_plain_when_no_new_missed_calls(qtbot, connection):
     window = _make_window(connection)
     qtbot.addWidget(window)
 
-    assert window._tabs.tabText(0) == "Alle Anrufe"
+    assert window._layout._tabs.tabText(0) == "Alle Anrufe"
 
 
 def test_all_calls_tab_label_updates_after_manual_reload(qtbot, connection):
     SyncStateRepository(connection).set(_LAST_SEEN_KEY, "2026-06-01T00:00:00")
     window = _make_window(connection)
     qtbot.addWidget(window)
-    assert window._tabs.tabText(0) == "Alle Anrufe"
+    assert window._layout._tabs.tabText(0) == "Alle Anrufe"
 
     contacts = ContactRepository(connection)
     calls = CallRepository(connection)
@@ -771,16 +771,16 @@ def test_all_calls_tab_label_updates_after_manual_reload(qtbot, connection):
         duration_seconds=0,
         raw_name=None,
     )
-    window._calls_tab.reload()
+    window._layout._calls_tab.reload()
 
-    assert window._tabs.tabText(0) == "Alle Anrufe (1 neu verpasst)"
+    assert window._layout._tabs.tabText(0) == "Alle Anrufe (1 neu verpasst)"
 
 
 def test_live_call_ended_triggers_sync(qtbot, connection):
     window = _make_window(connection, sync=lambda: (0, 0))
     qtbot.addWidget(window)
 
-    window._calls_tab.live_call_ended.emit()
+    window._layout._calls_tab.live_call_ended.emit()
 
     qtbot.waitUntil(lambda: "abgeschlossen" in window.statusBar().currentMessage(), timeout=3000)
 
@@ -794,13 +794,13 @@ def test_call_monitor_signals_wired_to_calls_tab(qtbot, connection, mocker):
 
     assert window._call_monitor is mock_thread
     mock_thread.ring.connect.assert_any_call(window._on_ring)
-    mock_thread.ring.connect.assert_any_call(window._calls_tab.on_live_ring)
-    mock_thread.connected.connect.assert_any_call(window._calls_tab.on_live_connected)
-    mock_thread.disconnected.connect.assert_any_call(window._calls_tab.on_live_disconnected)
+    mock_thread.ring.connect.assert_any_call(window._layout.on_live_ring)
+    mock_thread.connected.connect.assert_any_call(window._layout.on_live_connected)
+    mock_thread.disconnected.connect.assert_any_call(window._layout.on_live_disconnected)
     mock_thread.connected.connect.assert_any_call(window._close_incoming_call_popup)
     mock_thread.disconnected.connect.assert_any_call(window._close_incoming_call_popup)
     mock_thread.connection_lost.connect.assert_any_call(window._on_call_monitor_connection_lost)
-    mock_thread.connection_lost.connect.assert_any_call(window._calls_tab.clear_live_calls)
+    mock_thread.connection_lost.connect.assert_any_call(window._layout.clear_live_calls)
     mock_thread.start.assert_called_once()
 
 
@@ -833,11 +833,11 @@ def test_focus_search_shortcuts_are_wired_to_active_tab(qtbot, connection):
     _activate(qtbot, window)
 
     window._focus_search_shortcut.activated.emit()
-    qtbot.waitUntil(window._calls_tab.all_calls_view._search_edit.hasFocus, timeout=2000)
+    qtbot.waitUntil(window._layout._calls_tab.all_calls_view._search_edit.hasFocus, timeout=2000)
 
-    window._calls_tab.all_calls_view._search_edit.clearFocus()
+    window._layout._calls_tab.all_calls_view._search_edit.clearFocus()
     window._focus_search_shortcut_ctrl_f.activated.emit()
-    qtbot.waitUntil(window._calls_tab.all_calls_view._search_edit.hasFocus, timeout=2000)
+    qtbot.waitUntil(window._layout._calls_tab.all_calls_view._search_edit.hasFocus, timeout=2000)
 
 
 def test_tab_shortcuts_are_wired_to_correct_indices(qtbot, connection):
@@ -850,13 +850,13 @@ def test_tab_shortcuts_are_wired_to_correct_indices(qtbot, connection):
     ]
 
     window._tab_shortcuts[1].activated.emit()
-    assert window._tabs.currentIndex() == 1
+    assert window._layout._tabs.currentIndex() == 1
 
     window._tab_shortcuts[2].activated.emit()
-    assert window._tabs.currentIndex() == 2
+    assert window._layout._tabs.currentIndex() == 2
 
     window._tab_shortcuts[0].activated.emit()
-    assert window._tabs.currentIndex() == 0
+    assert window._layout._tabs.currentIndex() == 0
 
 
 def test_ctrl_d_shortcut_is_wired_to_dial_selected_row_in_active_tab(qtbot, connection):
@@ -876,10 +876,10 @@ def test_ctrl_d_shortcut_is_wired_to_dial_selected_row_in_active_tab(qtbot, conn
     window = _make_window(connection)
     qtbot.addWidget(window)
     assert window._dial_selected_shortcut.key() == QKeySequence("Ctrl+D")
-    window._calls_tab.all_calls_view.reload()
-    window._calls_tab.all_calls_view._table.selectRow(0)
+    window._layout._calls_tab.all_calls_view.reload()
+    window._layout._calls_tab.all_calls_view._table.selectRow(0)
     received = []
-    window._calls_tab.call_requested.connect(received.append)
+    window._layout._calls_tab.call_requested.connect(received.append)
 
     window._dial_selected_shortcut.activated.emit()
 
@@ -890,7 +890,7 @@ def test_ctrl_d_shortcut_does_nothing_without_selection(qtbot, connection):
     window = _make_window(connection)
     qtbot.addWidget(window)
     received = []
-    window._calls_tab.call_requested.connect(received.append)
+    window._layout._calls_tab.call_requested.connect(received.append)
 
     window._dial_selected_shortcut.activated.emit()
 
@@ -926,7 +926,7 @@ def test_phonebook_tab_call_requested_is_wired_to_dial_number(qtbot, connection)
     window = _make_window(connection, dial=dialed.append)
     qtbot.addWidget(window)
 
-    window._phonebook_tab.call_requested.emit("+491234567")
+    window._layout._phonebook_tab.call_requested.emit("+491234567")
 
     qtbot.waitUntil(lambda: dialed == ["+491234567"], timeout=2000)
 
@@ -1318,7 +1318,7 @@ def test_credentials_saved_after_start_without_them_enable_all_box_features(
     window._dial_number("+491234567")
     qtbot.waitUntil(lambda: ("dial", "+491234567") in gateway.calls, timeout=3000)
 
-    window._phonebook_tab.import_from_box([1])
+    window._layout._phonebook_tab.import_from_box([1])
     qtbot.waitUntil(lambda: ("import_from_box", [1]) in gateway.calls, timeout=3000)
     qtbot.waitUntil(lambda: not window.background_tasks.is_running("box-import"), timeout=3000)
 
@@ -1337,14 +1337,14 @@ def test_voicemail_actions_start_after_credentials_become_available(qtbot, conne
         raw_name=None,
         is_new=True,
     )
-    view_window._voicemail_view.reload()
-    message = view_window._voicemail_view._model.message_at(0)
+    view_window._layout._voicemail_view.reload()
+    message = view_window._layout._voicemail_view._model.message_at(0)
 
-    view_window._voicemail_view._mark_read(message)
+    view_window._layout._voicemail_view._mark_read(message)
     assert gateway.count("voicemail_mark_read") == 0
 
     gateway.has_credentials = True
-    view_window._voicemail_view._mark_read(message)
+    view_window._layout._voicemail_view._mark_read(message)
 
     qtbot.waitUntil(lambda: gateway.count("voicemail_mark_read") == 1, timeout=3000)
 
@@ -1406,12 +1406,12 @@ def test_focus_search_shortcut_on_voicemail_tab_does_nothing_and_does_not_raise(
     window = _make_window(connection)
     qtbot.addWidget(window)
     _activate(qtbot, window)
-    window._tabs.setCurrentWidget(window._voicemail_view)
+    window._layout._tabs.setCurrentWidget(window._layout._voicemail_view)
 
     window._focus_search_shortcut.activated.emit()
     window._focus_search_shortcut_ctrl_f.activated.emit()
 
-    assert not window._calls_tab.all_calls_view._search_edit.hasFocus()
+    assert not window._layout._calls_tab.all_calls_view._search_edit.hasFocus()
 
 
 def test_hilfe_menu_has_about_action(qtbot, connection):
