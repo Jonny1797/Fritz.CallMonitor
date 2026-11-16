@@ -794,13 +794,22 @@ def test_call_monitor_signals_wired_to_calls_tab(qtbot, connection, mocker):
 
     assert window._call_monitor is mock_thread
     mock_thread.ring.connect.assert_any_call(window._on_ring)
-    mock_thread.ring.connect.assert_any_call(window._layout.on_live_ring)
-    mock_thread.connected.connect.assert_any_call(window._layout.on_live_connected)
-    mock_thread.disconnected.connect.assert_any_call(window._layout.on_live_disconnected)
+    for signal, hook, args in (
+        (mock_thread.ring, "on_live_ring", ("1", "+4930123", "")),
+        (mock_thread.connected, "on_live_connected", ("1",)),
+        (mock_thread.disconnected, "on_live_disconnected", ("1",)),
+    ):
+        spy = mocker.patch.object(window._layout, hook)
+        for call in signal.connect.call_args_list:
+            call.args[0](*args)
+        spy.assert_called_once_with(*args)
     mock_thread.connected.connect.assert_any_call(window._close_incoming_call_popup)
     mock_thread.disconnected.connect.assert_any_call(window._close_incoming_call_popup)
     mock_thread.connection_lost.connect.assert_any_call(window._on_call_monitor_connection_lost)
-    mock_thread.connection_lost.connect.assert_any_call(window._layout.clear_live_calls)
+    spy = mocker.patch.object(window._layout, "clear_live_calls")
+    for call in mock_thread.connection_lost.connect.call_args_list:
+        call.args[0]("Verbindung verloren")
+    spy.assert_called_once_with()
     mock_thread.start.assert_called_once()
 
 
@@ -1824,3 +1833,70 @@ def test_restart_pending_restart_now_starts_new_file(qtbot, connection, mocker):
     _run_check(qtbot, window)
 
     assert popen.call_args.args[0] == ["/opt/app/fritz-callhistory"]
+
+
+def test_people_layout_lists_people_by_last_activity(qtbot, connection):
+    contacts = ContactRepository(connection)
+    calls = CallRepository(connection)
+    for number, date in (("+49301111111", "2026-06-01T10:00:00"), ("+49302222222", "2026-06-02T10:00:00")):
+        calls.insert(
+            contact_id=contacts.upsert(number), call_type=1, caller_number=number,
+            called_number=None, port=None, device=None, call_date=date,
+            duration_seconds=1, raw_name=None,
+        )
+
+    window = _make_window(connection, config=Config(layout="people"))
+    qtbot.addWidget(window)
+
+    sidebar = window._layout._people_list
+    assert sidebar.count() == 2
+    assert "+49 30 2222222" in sidebar.item(0).text()
+    assert "Eingehend" in sidebar.item(0).text()
+    assert window._layout._placeholder.text() == "Person links auswählen."
+
+
+def test_layout_is_classic_by_default(qtbot, connection):
+    window = _make_window(connection)
+    qtbot.addWidget(window)
+
+    assert window._layout.section_count == 3
+
+
+def test_switching_layout_in_settings_swaps_central_area(qtbot, connection, mocker):
+    window = _make_window(connection)
+    qtbot.addWidget(window)
+    classic = window._layout
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.SettingsDialog.exec",
+        return_value=QDialog.DialogCode.Accepted,
+    )
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.SettingsDialog.save",
+        return_value=Config(layout="people"),
+    )
+
+    window._open_settings_dialog()
+
+    assert window._layout is not classic
+    assert window.centralWidget().isAncestorOf(window._layout)
+    assert window._layout.section_count == 0
+    # Und zurück, ohne Neustart.
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.SettingsDialog.save",
+        return_value=Config(layout="classic"),
+    )
+    window._open_settings_dialog()
+    assert window._layout.section_count == 3
+
+
+def test_switching_layout_keeps_running_background_task(qtbot, connection, mocker):
+    release = threading.Event()
+    window = _make_window(connection, sync=lambda: release.wait(5) and (0, 0))
+    qtbot.addWidget(window)
+    qtbot.waitUntil(lambda: window.background_tasks.is_running("sync"))
+
+    window._apply_settings_change(Config(layout="people"))
+
+    assert window.background_tasks.is_running("sync")
+    release.set()
+    qtbot.waitUntil(lambda: not window.background_tasks.is_running("sync"))

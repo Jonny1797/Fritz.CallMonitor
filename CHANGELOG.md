@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- New setting "Anordnung" under "Einstellungen…": "Drei Spalten" (the familiar tabs, still the
+  default) or "Personen". "Personen" shows a sidebar of people sorted by their latest activity,
+  each with their name, the type and time of the last call or voicemail; a person's several
+  numbers appear as one entry. The layout switches immediately without a restart, running syncs
+  and downloads keep going, and the choice is remembered. The right side of "Personen" is still a
+  placeholder.
 - "Hilfe → Nach Updates suchen…" checks GitHub for a newer Release (only when triggered) and shows
   the release notes. "Jetzt aktualisieren" downloads the matching file with a cancellable progress
   dialog, verifies it against the Release's `SHA256SUMS`, swaps it in place of the running file and

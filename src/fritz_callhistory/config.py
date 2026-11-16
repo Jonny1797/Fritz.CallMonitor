@@ -15,6 +15,9 @@ import tomli_w
 from fritz_callhistory.paths import config_file
 
 
+LAYOUTS = ("classic", "people")
+
+
 @dataclass
 class Config:
     address: str = "192.168.178.1"
@@ -23,6 +26,12 @@ class Config:
     phonebook_ids: list[int] = field(default_factory=list)
     show_incoming_call_popup: bool = True
     minimize_to_tray_on_close: bool = False
+    # "classic" = "Drei Spalten", "people" = "Personen"
+    layout: str = "classic"
+
+    def __post_init__(self) -> None:
+        if self.layout not in LAYOUTS:
+            self.layout = "classic"
 
     def resolved_phonebook_ids(self) -> list[int] | None:
         """None bedeutet für den SyncService "alle Telefonbücher der Box"."""

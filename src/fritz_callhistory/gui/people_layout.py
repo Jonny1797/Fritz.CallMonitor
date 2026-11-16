@@ -1,0 +1,84 @@
+"""Anordnung "Personen": links eine Seitenleiste mit Personen nach letzter Aktivität,
+rechts (vorerst nur ein Platzhalter) der Verlauf der gewählten Person."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QListWidgetItem
+
+from fritz_callhistory.fritz import call_types
+from fritz_callhistory.gui.main_layout import MainLayout
+from fritz_callhistory.sync.history import PersonSummary, people
+
+_KEY_ROLE = Qt.ItemDataRole.UserRole
+
+
+class PeopleLayout(MainLayout):
+    section_count = 0
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        super().__init__()
+        self._conn = connection
+        self._people_list = QListWidget()
+        self._people_list.setMinimumWidth(260)
+        self._people_list.setMaximumWidth(380)
+        self._placeholder = QLabel("Person links auswählen.")
+        self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        layout = QHBoxLayout(self)
+        layout.addWidget(self._people_list)
+        layout.addWidget(self._placeholder, 1)
+        self.reload()
+
+    @staticmethod
+    def _describe(person: PersonSummary) -> str:
+        what = (
+            "Anrufbeantworter"
+            if person.last_call_type is None
+            else call_types.label(person.last_call_type)
+        )
+        try:
+            when = datetime.fromisoformat(person.last_activity).strftime("%d.%m.%Y %H:%M")
+        except ValueError:
+            when = person.last_activity
+        return f"{person.label}\n{what} · {when}"
+
+    def reload(self) -> None:
+        selected = self._selected_key()
+        self._people_list.clear()
+        for person in people(self._conn):
+            item = QListWidgetItem(self._describe(person))
+            item.setData(_KEY_ROLE, person.key)
+            self._people_list.addItem(item)
+            if person.key == selected:
+                self._people_list.setCurrentItem(item)
+
+    def _selected_key(self) -> str | None:
+        item = self._people_list.currentItem()
+        return item.data(_KEY_ROLE) if item else None
+
+    def focus_search(self) -> None:
+        pass
+
+    def dial_selected(self) -> None:
+        pass
+
+    def show_person(self, person_key: str) -> None:
+        for row in range(self._people_list.count()):
+            item = self._people_list.item(row)
+            if item.data(_KEY_ROLE) == person_key:
+                self._people_list.setCurrentItem(item)
+                return
+
+    # Telefonbuch-Menüs: in dieser Anordnung noch ohne Wirkung.
+    def import_from_file(self) -> None:
+        pass
+
+    def export_to_file(self) -> None:
+        pass
+
+    def import_from_box(self, phonebook_ids: list[int]) -> None:
+        pass

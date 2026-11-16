@@ -9,7 +9,7 @@ Notizen). Notizen kommen nur aus dem Telefonbuch-Kontakt. Kein Cache.
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from fritz_callhistory.db.repository import (
     ContactRepository,
@@ -29,6 +29,8 @@ class CallerIdentity:
     name: str | None
     notes: str | None
     caller_id: int | None
+    # Id des Telefonbuch-Kontakts, dem die Nummer gehört (niedrigste id), sonst None.
+    telefonbuch_contact_id: int | None = None
 
     def label(self, fallback_name: str | None = None) -> str:
         """Name, sonst fallback_name, sonst formatierte Nummer, sonst "Anonym / unterdrückt"."""
@@ -75,9 +77,7 @@ class CallerDirectory:
         if identity.caller_id is not None:
             return identity
         caller_id = self._contacts.upsert(identity.number, is_anonymous=identity.is_anonymous)
-        return CallerIdentity(
-            identity.number, identity.is_anonymous, identity.name, identity.notes, caller_id
-        )
+        return replace(identity, caller_id=caller_id)
 
     def identify_many(self, raw_numbers: list[str | None]) -> dict[str | None, CallerIdentity]:
         """Batched (konstant viele Queries); Schlüssel sind die rohen Eingaben."""
@@ -85,6 +85,7 @@ class CallerDirectory:
         real_numbers = sorted({n for n, anon in normalized.values() if not anon})
         all_numbers = sorted({n for n, _ in normalized.values()})
         local = self._local_phonebook.all_entries() if real_numbers else {}
+        owners = self._local_phonebook.contact_ids_by_number() if real_numbers else {}
         box = self._phonebook.all_names() if real_numbers else {}
         ids = self._contacts.ids_for_numbers(all_numbers) if all_numbers else {}
         result: dict[str | None, CallerIdentity] = {}
@@ -94,7 +95,12 @@ class CallerDirectory:
                 continue
             notes = local.get(number, (None, None))[1]
             result[raw] = CallerIdentity(
-                number, False, _resolve_name(number, local, box), notes, ids.get(number)
+                number,
+                False,
+                _resolve_name(number, local, box),
+                notes,
+                ids.get(number),
+                owners.get(number),
             )
         return result
 

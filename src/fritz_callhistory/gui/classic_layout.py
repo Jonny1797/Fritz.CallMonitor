@@ -85,7 +85,8 @@ class ClassicLayout(MainLayout):
         self._voicemail_view.reload()
 
     def show_section(self, index: int) -> None:
-        self._tabs.setCurrentIndex(index)
+        if 0 <= index < self._tabs.count():
+            self._tabs.setCurrentIndex(index)
 
     def focus_search(self) -> None:
         focus_search_if_supported(self._tabs.currentWidget())

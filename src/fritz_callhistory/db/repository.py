@@ -536,6 +536,16 @@ class LocalPhonebookRepository:
             entries.setdefault(row["number_normalized"], (row["display_name"], row["notes"]))
         return entries
 
+    def contact_ids_by_number(self) -> dict[str, int]:
+        """number_normalized -> id des besitzenden Kontakts (niedrigste id gewinnt)."""
+        ids: dict[str, int] = {}
+        for row in self._conn.execute(
+            "SELECT number_normalized, phonebook_contact_id FROM phonebook_contact_numbers "
+            "ORDER BY phonebook_contact_id"
+        ):
+            ids.setdefault(row["number_normalized"], row["phonebook_contact_id"])
+        return ids
+
     def find_by_number(self, number_normalized: str) -> LocalPhonebookContact | None:
         """Gibt den vollen Kontakt zur Nummer zurück - für den
         Doppelklick-auf-Nummer-Einstiegspunkt (gui/phonebook_view.py's

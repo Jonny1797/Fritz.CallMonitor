@@ -43,3 +43,21 @@ def test_load_ignores_unknown_keys(tmp_path):
     config = load(path)
 
     assert config.address == "192.168.178.1"
+
+
+def test_layout_defaults_to_classic():
+    assert Config().layout == "classic"
+
+
+def test_unknown_layout_falls_back_to_classic(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text('layout = "zeitstrahl"\n')
+
+    assert load(path).layout == "classic"
+
+
+def test_layout_roundtrip(tmp_path):
+    path = tmp_path / "config.toml"
+    save(Config(layout="people"), path)
+
+    assert load(path).layout == "people"

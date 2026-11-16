@@ -16,6 +16,10 @@ _Avoid_: contact (for this meaning)
 An entry the user maintains in the local Telefonbuch, with a name, notes and one or more numbers.
 _Avoid_: local contact, phonebook entry
 
+**Person**:
+What the history is grouped by: a Telefonbuch contact with all of its numbers, otherwise a single Caller not in the Telefonbuch; all anonymous Callers together form one Person.
+_Avoid_: contact (for this meaning), user
+
 **Default number**:
 The number of a Telefonbuch contact the user marked as preferred; a contact has at most one, and may have none.
 _Avoid_: primary number, main number

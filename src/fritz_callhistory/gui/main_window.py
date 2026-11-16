@@ -40,6 +40,8 @@ from fritz_callhistory.gui.classic_layout import ClassicLayout
 from fritz_callhistory.gui.callmonitor_worker import CallMonitorThread
 from fritz_callhistory.gui.credentials_dialog import CredentialsDialog
 from fritz_callhistory.gui.icon import app_icon
+from fritz_callhistory.gui.main_layout import MainLayout
+from fritz_callhistory.gui.people_layout import PeopleLayout
 from fritz_callhistory.gui.incoming_call_popup import IncomingCallPopup
 from fritz_callhistory.gui.phonebook_picker_dialog import PhonebookPickerDialog
 from fritz_callhistory.gui.settings_dialog import SettingsDialog
@@ -54,6 +56,10 @@ from fritz_callhistory.version import APP_NAME
 # das Beenden trotzdem nie unbegrenzt hängen bleibt, wird nach dieser Frist
 # hart abgebrochen, falls dann immer noch eine Hintergrundaufgabe läuft.
 _SHUTDOWN_FAILSAFE_MS = 30_000
+
+
+# Ctrl+1…n schalten Bereiche um; die Anordnung ignoriert Indizes ausserhalb ihrer Bereiche.
+_MAX_SECTIONS = 3
 
 
 class MainWindow(QMainWindow):
@@ -90,13 +96,12 @@ class MainWindow(QMainWindow):
         # sobald Zugangsdaten vorhanden sind und ein Intervall konfiguriert ist.
         self._auto_sync_timer: QTimer | None = None
 
-        self._layout = ClassicLayout(connection, self.background_tasks, gateway)
-        self._layout.call_requested.connect(self._dial_number)
-        self._layout.live_call_ended.connect(self._trigger_sync)
-
+        self._connection = connection
+        self._layout = self._build_layout(config.layout)
+        self._central_box = QVBoxLayout()
         central = QWidget()
-        box = QVBoxLayout(central)
-        box.addWidget(self._layout)
+        central.setLayout(self._central_box)
+        self._central_box.addWidget(self._layout)
         self.setCentralWidget(central)
         self.statusBar()
 
@@ -121,17 +126,14 @@ class MainWindow(QMainWindow):
         self._file_menu.addAction(self._credentials_action)
 
         self._phonebook_import_action = QAction("Importieren …", self)
-        self._phonebook_import_action.triggered.connect(self._layout.import_from_file)
+        self._phonebook_import_action.triggered.connect(lambda: self._layout.import_from_file())
         self._phonebook_export_action = QAction("Exportieren …", self)
-        self._phonebook_export_action.triggered.connect(self._layout.export_to_file)
+        self._phonebook_export_action.triggered.connect(lambda: self._layout.export_to_file())
         self._phonebook_import_from_box_action = QAction("Von Box importieren …", self)
         self._phonebook_import_from_box_action.triggered.connect(
             self._open_phonebook_import_dialog
         )
         self._phonebook_import_from_box_action.setEnabled(self._layout.can_import_from_box)
-        self._layout.import_from_box_availability_changed.connect(
-            self._phonebook_import_from_box_action.setEnabled
-        )
 
         self._phonebook_menu = self.menuBar().addMenu("Telefonbuch")
         self._phonebook_menu.addAction(self._phonebook_import_action)
@@ -161,7 +163,7 @@ class MainWindow(QMainWindow):
         self._dial_selected_shortcut = QShortcut(QKeySequence("Ctrl+D"), self)
         self._dial_selected_shortcut.activated.connect(self._dial_selected)
 
-        self._tab_shortcuts = [QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self) for i in range(self._layout.section_count)]
+        self._tab_shortcuts = [QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self) for i in range(_MAX_SECTIONS)]
         for i, shortcut in enumerate(self._tab_shortcuts):
             shortcut.activated.connect(lambda index=i: self._layout.show_section(index))
 
@@ -197,13 +199,15 @@ class MainWindow(QMainWindow):
         if config.address:
             self._call_monitor = CallMonitorThread(config.address, parent=self)
             self._call_monitor.ring.connect(self._on_ring)
-            self._call_monitor.ring.connect(self._layout.on_live_ring)
-            self._call_monitor.connected.connect(self._layout.on_live_connected)
-            self._call_monitor.disconnected.connect(self._layout.on_live_disconnected)
+            self._call_monitor.ring.connect(lambda *a: self._layout.on_live_ring(*a))
+            self._call_monitor.connected.connect(lambda *a: self._layout.on_live_connected(*a))
+            self._call_monitor.disconnected.connect(
+                lambda *a: self._layout.on_live_disconnected(*a)
+            )
             self._call_monitor.connected.connect(self._close_incoming_call_popup)
             self._call_monitor.disconnected.connect(self._close_incoming_call_popup)
             self._call_monitor.connection_lost.connect(self._on_call_monitor_connection_lost)
-            self._call_monitor.connection_lost.connect(self._layout.clear_live_calls)
+            self._call_monitor.connection_lost.connect(lambda *_: self._layout.clear_live_calls())
             self._call_monitor.start()
 
     def closeEvent(self, event: QCloseEvent) -> None:
@@ -389,9 +393,35 @@ class MainWindow(QMainWindow):
         elif self._auto_sync_timer is not None:
             self._auto_sync_timer.stop()
 
+    def _build_layout(self, name: str) -> MainLayout:
+        if name == "people":
+            layout: MainLayout = PeopleLayout(self._connection)
+        else:
+            layout = ClassicLayout(self._connection, self.background_tasks, self._gateway)
+        layout.call_requested.connect(self._dial_number)
+        layout.live_call_ended.connect(self._trigger_sync)
+        layout.import_from_box_availability_changed.connect(self._on_import_from_box_availability)
+        return layout
+
+    def _on_import_from_box_availability(self, available: bool) -> None:
+        self._phonebook_import_from_box_action.setEnabled(available)
+
+    def _switch_layout(self, name: str) -> None:
+        """Tauscht die Anordnung sofort; Hintergrundaufgaben gehören dem Fenster und laufen weiter."""
+        old = self._layout
+        new = self._build_layout(name)
+        new.set_filter_state(old.filter_state())
+        self._central_box.replaceWidget(old, new)
+        self._layout = new
+        old.hide()
+        old.deleteLater()
+        self._phonebook_import_from_box_action.setEnabled(new.can_import_from_box)
+
     def _apply_settings_change(self, new_config: Config) -> None:
         """Wendet eine gerade im Einstellungsdialog gespeicherte Config sofort an:
         das Gateway nutzt sie ab der nächsten Operation (z.B. neue Telefonbuch-IDs)."""
+        if new_config.layout != self._config.layout:
+            self._switch_layout(new_config.layout)
         self._config = new_config
         self._show_incoming_call_popup = new_config.show_incoming_call_popup
         self._gateway.apply_config(new_config)
