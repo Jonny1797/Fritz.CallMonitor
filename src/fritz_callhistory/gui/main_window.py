@@ -395,7 +395,7 @@ class MainWindow(QMainWindow):
 
     def _build_layout(self, name: str) -> MainLayout:
         if name == "people":
-            layout: MainLayout = PeopleLayout(self._connection)
+            layout: MainLayout = PeopleLayout(self._connection, self.background_tasks, self._gateway)
         else:
             layout = ClassicLayout(self._connection, self.background_tasks, self._gateway)
         layout.call_requested.connect(self._dial_number)

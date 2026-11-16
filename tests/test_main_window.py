@@ -3,7 +3,14 @@ import threading
 import pytest
 
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPushButton, QSystemTrayIcon
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QSystemTrayIcon,
+)
 
 from fritz_callhistory.config import Config
 from fritz_callhistory.db.repository import (
@@ -19,6 +26,7 @@ from fritz_callhistory.fritz.exceptions import (
     FritzBoxError,
 )
 from fritz_callhistory.gui.all_calls_view import _LAST_SEEN_KEY
+from fritz_callhistory.sync.caller_directory import CallerDirectory
 from fritz_callhistory.gui.main_window import MainWindow
 from fritz_callhistory.gui.phonebook_picker_dialog import PhonebookPickerDialog
 from fritz_callhistory.gui.phonebook_view import PhonebookTab
@@ -1900,3 +1908,90 @@ def test_switching_layout_keeps_running_background_task(qtbot, connection, mocke
     assert window.background_tasks.is_running("sync")
     release.set()
     qtbot.waitUntil(lambda: not window.background_tasks.is_running("sync"))
+
+
+def _people_window(qtbot, connection, **gateway_kwargs):
+    config = Config(layout="people")
+    gateway = FakeGateway(config, has_credentials=True, **gateway_kwargs)
+    window = MainWindow(connection, config, gateway)
+    qtbot.addWidget(window)
+    return window, gateway
+
+
+def _buttons(widget, text):
+    return [b for b in widget.findChildren(QPushButton) if b.text() == text]
+
+
+def _store_call(connection, number, date, call_type=1):
+    CallRepository(connection).insert(
+        contact_id=ContactRepository(connection).upsert(number), call_type=call_type,
+        caller_number=number, called_number=None, port=None, device=None,
+        call_date=date, duration_seconds=65, raw_name=None,
+    )
+
+
+def _store_voicemail(connection, number, date):
+    VoicemailRepository(connection).insert_or_update(
+        tam_index=0, box_path=f"/p/{date}", caller_number=number, called_number=None,
+        message_date=date, duration_seconds=5, raw_name=None, is_new=True,
+    )
+
+
+def test_people_thread_dials_chosen_number_of_contact(qtbot, connection):
+    contact_id = LocalPhonebookRepository(connection).create(
+        display_name="Anna", notes=None,
+        numbers=[("+491761111111", "+491761111111", "mobile", True),
+                 ("+49301234567", "+49301234567", "home", False)],
+    )
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
+    CallerDirectory.for_connection(connection).refresh_names()
+    window, gateway = _people_window(qtbot, connection)
+
+    window._layout.show_person(f"c{contact_id}")
+    [button] = _buttons(window._layout, "Privat anrufen")
+    assert _buttons(window._layout, "Mobil anrufen")
+    button.click()
+
+    qtbot.waitUntil(lambda: gateway.count("dial") == 1, timeout=2000)
+    assert ("dial", "+49301234567") in gateway.calls
+
+
+def test_people_thread_has_no_call_button_for_anonymous_caller(qtbot, connection):
+    _store_call(connection, "anonymous", "2026-06-01T10:00:00", call_type=2)
+    window, _gateway = _people_window(qtbot, connection)
+
+    window._layout.show_person("nanonymous")
+
+    assert not [b for b in window._layout.findChildren(QPushButton) if "nrufen" in b.text()]
+
+
+def test_people_thread_play_marks_via_audio_and_never_deletes(qtbot, connection):
+    _store_voicemail(connection, "+49301234567", "2026-06-01T10:00:00")
+    window, gateway = _people_window(qtbot, connection)
+    window._layout.show_person("n+49301234567")
+
+    [play] = _buttons(window._layout, "▶")
+    play.click()
+
+    qtbot.waitUntil(lambda: gateway.count("voicemail_audio") == 1, timeout=2000)
+    qtbot.wait(100)
+    assert gateway.count("voicemail_delete") == 0
+
+
+def test_people_thread_delete_only_after_confirmation(qtbot, connection, mocker):
+    _store_voicemail(connection, "+49301234567", "2026-06-01T10:00:00")
+    window, gateway = _people_window(qtbot, connection)
+    window._layout.show_person("n+49301234567")
+    question = mocker.patch(
+        "fritz_callhistory.gui.person_thread.QMessageBox.question",
+        return_value=QMessageBox.StandardButton.No,
+    )
+
+    _buttons(window._layout, "Löschen")[0].click()
+    qtbot.wait(100)
+    assert gateway.count("voicemail_delete") == 0
+    assert "Fritz!Box" in question.call_args.args[2]
+
+    question.return_value = QMessageBox.StandardButton.Yes
+    _buttons(window._layout, "Löschen")[0].click()
+    qtbot.waitUntil(lambda: gateway.count("voicemail_delete") == 1, timeout=2000)

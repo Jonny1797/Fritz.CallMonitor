@@ -13,8 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default) or "Personen". "Personen" shows a sidebar of people sorted by their latest activity,
   each with their name, the type and time of the last call or voicemail; a person's several
   numbers appear as one entry. The layout switches immediately without a restart, running syncs
-  and downloads keep going, and the choice is remembered. The right side of "Personen" is still a
-  placeholder.
+  and downloads keep going, and the choice is remembered.
+- "Personen": selecting a person shows their history as a chat-style thread, newest at the bottom:
+  incoming calls on the left, outgoing calls on the right (with duration, time and device),
+  missed and rejected calls as centered notes, and voicemails as bubbles with play/pause, seek and
+  position. Days are separated ("Heute", "Gestern", date). The header shows the name, all numbers
+  with their type (Default number first), notes and an "Anrufen" button per number (none for
+  anonymous callers). Playing a voicemail never deletes it; "Löschen" asks for confirmation first.
 - "Hilfe → Nach Updates suchen…" checks GitHub for a newer Release (only when triggered) and shows
   the release notes. "Jetzt aktualisieren" downloads the matching file with a cancellable progress
   dialog, verifies it against the Release's `SHA256SUMS`, swaps it in place of the running file and
