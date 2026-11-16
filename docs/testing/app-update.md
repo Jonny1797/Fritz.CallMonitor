@@ -154,7 +154,11 @@ gh repo delete Jonny1797/fritz-update-test      # needs the delete_repo scope
 git switch ralph/issue-32-33-34-35-36
 git branch -D update-test update-test-mismatch
 git remote remove updatetest
-git tag -l 0.9.8 0.9.9 0.9.97                   # must print nothing
+git tag -l 0.9.8 0.9.9 0.9.97                   # must print nothing; an IDE/GUI auto-fetch
+                                                # of the test remote can still pull them in:
+                                                # remove with git tag -d <tag>
+uv run python -c "from importlib.metadata import version; print(version('fritz-callhistory'))"
+                                                # back to the real <next>.devN version
 rm -rf ~/update-test
 ```
 
