@@ -27,6 +27,7 @@ class ClassicLayout(MainLayout):
         gateway: BoxGateway,
     ) -> None:
         super().__init__()
+        self._passthrough_filter: dict[str, Any] = {}
         self._calls_tab = CallsTab(connection)
         self._calls_tab.new_missed_calls_changed.connect(self._on_new_missed_calls_changed)
         self._calls_tab.live_call_ended.connect(self.live_call_ended)
@@ -119,9 +120,12 @@ class ClassicLayout(MainLayout):
         self._calls_tab.clear_live_calls()
 
     def filter_state(self) -> dict[str, Any]:
-        return {"search": self._calls_tab.all_calls_view.search_text()}
+        # Datum/Art kennt diese Anordnung nicht; sie reicht sie nur durch, damit ein Wechsel
+        # zu "Personen" und zurück den Filter nicht verliert.
+        return {**self._passthrough_filter, "search": self._calls_tab.all_calls_view.search_text()}
 
     def set_filter_state(self, state: dict[str, Any]) -> None:
+        self._passthrough_filter = {k: v for k, v in state.items() if k != "search"}
         self._calls_tab.all_calls_view.set_search_text(state.get("search", ""))
 
     @property

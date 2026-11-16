@@ -9,14 +9,56 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass, field
+from datetime import date
 
 from fritz_callhistory.db.repository import (
     LocalPhonebookRepository,
     VoicemailMessageRecord,
     VoicemailRepository,
 )
-from fritz_callhistory.fritz.call_types import CallType
+from fritz_callhistory.fritz.call_types import CallType, is_missed
 from fritz_callhistory.sync.caller_directory import CallerDirectory, CallerIdentity
+
+
+@dataclass
+class HistoryFilter:
+    """Filter für people() und entries(); leere Felder filtern nichts.
+
+    kind: "all", "new" (noch ohne eigene Logik, bis die Unseen-Zählung existiert: wie "all"),
+    "missed" (nur Verpasst, nicht Abgelehnt) oder "voicemail"."""
+
+    search: str = ""
+    date_from: date | None = None  # inklusive
+    date_to: date | None = None  # inklusive
+    kind: str = "all"
+
+    @property
+    def is_active(self) -> bool:
+        return bool(self.search or self.date_from or self.date_to or self.kind != "all")
+
+
+def _passes(
+    flt: HistoryFilter | None,
+    when: str,
+    call_type: int | None,
+    identity: CallerIdentity | None,
+    *,
+    use_search: bool = True,
+) -> bool:
+    if flt is None:
+        return True
+    day = when[:10]
+    if flt.date_from is not None and day < flt.date_from.isoformat():
+        return False
+    if flt.date_to is not None and day > flt.date_to.isoformat():
+        return False
+    if flt.kind == "missed" and (call_type is None or not is_missed(call_type)):
+        return False
+    if flt.kind == "voicemail" and call_type is not None:
+        return False
+    if use_search and flt.search and identity is not None:
+        return CallerDirectory.matches(flt.search, identity)
+    return True
 
 
 @dataclass
@@ -36,8 +78,10 @@ def person_key_of(identity: CallerIdentity) -> str:
     return f"n{identity.number}"
 
 
-def people(connection: sqlite3.Connection) -> list[PersonSummary]:
-    """Alle Personen mit Aktivität, nach letzter Aktivität absteigend."""
+def people(
+    connection: sqlite3.Connection, filter: HistoryFilter | None = None
+) -> list[PersonSummary]:
+    """Alle Personen mit (gefilterter) Aktivität, nach letzter Aktivität absteigend."""
     rows = connection.execute(
         """
         SELECT contacts.primary_number AS number, calls.call_date AS date,
@@ -55,6 +99,8 @@ def people(connection: sqlite3.Connection) -> list[PersonSummary]:
     persons: dict[str, PersonSummary] = {}
     for row in rows:
         identity = identities[row["number"]]
+        if not _passes(filter, row["date"], row["call_type"], identity):
+            continue
         person = persons.get(person_key_of(identity))
         if person is None:
             person = persons[person_key_of(identity)] = PersonSummary(
@@ -82,10 +128,16 @@ class HistoryEntry:
     voicemail: VoicemailMessageRecord | None = None
 
 
-def entries(connection: sqlite3.Connection, person_key: str | None = None) -> list[HistoryEntry]:
+def entries(
+    connection: sqlite3.Connection,
+    person_key: str | None = None,
+    filter: HistoryFilter | None = None,
+) -> list[HistoryEntry]:
     """Anrufe und Anrufbeantworter-Nachrichten (aller Nummern der Person) nach Zeit aufsteigend.
 
-    Ohne person_key alle Personen. ACTIVE_INCOMING/ACTIVE_OUTGOING erscheinen nie."""
+    Ohne person_key alle Personen. ACTIVE_INCOMING/ACTIVE_OUTGOING erscheinen nie.
+    Der Suchtext gilt nur ohne person_key (Chronik); in einem Verlauf zählen Datum und Art."""
+    use_search = person_key is None
     call_rows = connection.execute(
         """
         SELECT contacts.primary_number AS number, calls.call_date AS date,
@@ -104,6 +156,8 @@ def entries(connection: sqlite3.Connection, person_key: str | None = None) -> li
     result: list[HistoryEntry] = []
     for row in call_rows:
         identity = identities[row["number"]]
+        if not _passes(filter, row["date"], row["call_type"], identity, use_search=use_search):
+            continue
         result.append(
             HistoryEntry(
                 person_key=person_key_of(identity),
@@ -116,6 +170,8 @@ def entries(connection: sqlite3.Connection, person_key: str | None = None) -> li
         )
     for message in messages:
         identity = identities[message.caller_number]
+        if not _passes(filter, message.message_date, None, identity, use_search=use_search):
+            continue
         result.append(
             HistoryEntry(
                 person_key=person_key_of(identity),

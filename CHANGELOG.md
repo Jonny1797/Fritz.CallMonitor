@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   position. Days are separated ("Heute", "Gestern", date). The header shows the name, all numbers
   with their type (Default number first), notes and an "Anrufen" button per number (none for
   anonymous callers). Playing a voicemail never deletes it; "Löschen" asks for confirmation first.
+- "Personen": the sidebar now has filters that narrow the whole list of people: a search by name
+  or number (typing "0171…" also finds "+49 171…"), a type filter (Alle / Neu / Verpasst / AB;
+  "Verpasst" does not include rejected calls, "Neu" does not filter yet), quick date choices
+  (Alles / Heute / Gestern / 7 Tage / 30 Tage) plus from/to dates, and a "Personen" / "Chronik"
+  switch that lists all entries chronologically (click one to open the person). People without
+  entries in the chosen period disappear. A "Filter aktiv" hint with "Alle Filter zurücksetzen"
+  shows when a filter is on, and the open history is limited to the same dates. Search and dates
+  are kept when you switch the layout; "/" and Ctrl+F focus the search.
 - "Hilfe → Nach Updates suchen…" checks GitHub for a newer Release (only when triggered) and shows
   the release notes. "Jetzt aktualisieren" downloads the matching file with a cancellable progress
   dialog, verifies it against the Release's `SHA256SUMS`, swaps it in place of the running file and

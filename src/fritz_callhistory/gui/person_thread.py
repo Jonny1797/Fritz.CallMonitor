@@ -26,7 +26,7 @@ from fritz_callhistory.fritz.exceptions import FritzBoxError
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.gui.models import _format_duration, port_device_display
 from fritz_callhistory.sync.box_gateway import BoxGateway
-from fritz_callhistory.sync.history import HistoryEntry, entries, person_header
+from fritz_callhistory.sync.history import HistoryEntry, HistoryFilter, entries, person_header
 from fritz_callhistory.sync.normalize import format_number_display
 
 _AUDIO_KEY = "voicemail-audio"
@@ -98,6 +98,7 @@ class _VoicemailBubble(QFrame):
 
 class PersonThread(QWidget):
     call_requested = Signal(str)
+    reset_filter_requested = Signal()
 
     def __init__(
         self,
@@ -134,6 +135,17 @@ class PersonThread(QWidget):
         self._call_row = QHBoxLayout()
         self._call_buttons: list[QPushButton] = []
         self.status_label = QLabel()
+        self._filter = HistoryFilter()
+        self.filter_note = QLabel()
+        self.filter_reset_button = QPushButton("Filter zurücksetzen")
+        self.filter_reset_button.clicked.connect(self.reset_filter_requested)
+        self._filter_row = QWidget()
+        filter_layout = QHBoxLayout(self._filter_row)
+        filter_layout.setContentsMargins(0, 0, 0, 0)
+        filter_layout.addWidget(self.filter_note)
+        filter_layout.addWidget(self.filter_reset_button)
+        filter_layout.addStretch()
+        self._filter_row.hide()
 
         self._items = QVBoxLayout()
         self._items.addStretch()
@@ -148,6 +160,7 @@ class PersonThread(QWidget):
         layout.addWidget(self._numbers)
         layout.addWidget(self._notes)
         layout.addLayout(self._call_row)
+        layout.addWidget(self._filter_row)
         layout.addWidget(self._scroll, 1)
         layout.addWidget(self.status_label)
 
@@ -161,6 +174,22 @@ class PersonThread(QWidget):
             self._playing_id = None
         self._person_key = person_key
         self.reload()
+
+    def set_filter(self, flt: HistoryFilter) -> None:
+        """Datum und Art des Filters begrenzen den Verlauf; der Suchtext gilt nur der Liste."""
+        self._filter = flt
+        self.reload()
+
+    def _filter_description(self) -> str:
+        parts = []
+        if self._filter.date_from or self._filter.date_to:
+            start = self._filter.date_from.strftime("%d.%m.%Y") if self._filter.date_from else "…"
+            end = self._filter.date_to.strftime("%d.%m.%Y") if self._filter.date_to else "…"
+            parts.append(f"{start} – {end}")
+        kinds = {"new": "Neu", "missed": "Verpasst", "voicemail": "AB"}
+        if self._filter.kind in kinds:
+            parts.append(kinds[self._filter.kind])
+        return " · ".join(parts)
 
     def reload(self) -> None:
         if self._person_key is None:
@@ -177,7 +206,10 @@ class PersonThread(QWidget):
         self._notes.setText(header.notes or "")
         self._notes.setVisible(bool(header.notes))
         self._rebuild_call_buttons(header.numbers)
-        self._rebuild_items(entries(self._conn, self._person_key))
+        description = self._filter_description()
+        self.filter_note.setText(f"Gefiltert: {description} ·" if description else "")
+        self._filter_row.setVisible(bool(description))
+        self._rebuild_items(entries(self._conn, self._person_key, self._filter))
         QTimer.singleShot(0, self._scroll_to_end)
 
     def _rebuild_call_buttons(self, numbers: list[tuple[str, str | None]]) -> None:

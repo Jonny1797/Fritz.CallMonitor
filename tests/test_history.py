@@ -4,7 +4,9 @@ from fritz_callhistory.db.repository import (
     LocalPhonebookRepository,
     VoicemailRepository,
 )
-from fritz_callhistory.sync.history import entries, people, person_header
+from datetime import date
+
+from fritz_callhistory.sync.history import HistoryFilter, entries, people, person_header
 from fritz_callhistory.sync.normalize import ANONYMOUS_NUMBER
 
 
@@ -146,3 +148,70 @@ def test_person_header_of_anonymous_has_no_numbers(connection):
 
     assert header.is_anonymous
     assert header.numbers == []
+
+
+def test_search_matches_name_and_national_and_international_number(connection):
+    _contact(connection, "Anna Beispiel", "+49171123456")
+    _call(connection, "+49171123456", "2026-11-10T10:00:00")
+    _call(connection, "+4930999", "2026-11-11T10:00:00")
+
+    by_name = people(connection, HistoryFilter(search="anna"))
+    by_national = people(connection, HistoryFilter(search="0171123"))
+    by_international = people(connection, HistoryFilter(search="0049171"))
+
+    assert [p.label for p in by_name] == ["Anna Beispiel"]
+    assert [p.label for p in by_national] == ["Anna Beispiel"]
+    assert [p.label for p in by_international] == ["Anna Beispiel"]
+
+
+def test_date_range_includes_entries_on_start_and_end_day(connection):
+    _call(connection, "+491", "2026-11-09T23:59:59")
+    _call(connection, "+492", "2026-11-10T00:00:00")
+    _call(connection, "+493", "2026-11-12T23:59:59")
+    _call(connection, "+494", "2026-11-13T00:00:00")
+
+    found = people(
+        connection, HistoryFilter(date_from=date(2026, 11, 10), date_to=date(2026, 11, 12))
+    )
+
+    assert sorted(p.key for p in found) == ["n+492", "n+493"]
+
+
+def test_person_drops_out_when_date_filter_excludes_all_entries(connection):
+    _call(connection, "+491", "2026-10-01T10:00:00")
+    _call(connection, "+492", "2026-11-10T10:00:00")
+
+    found = people(connection, HistoryFilter(date_from=date(2026, 11, 1)))
+
+    assert [p.key for p in found] == ["n+492"]
+
+
+def test_missed_filter_excludes_rejected_calls(connection):
+    _call(connection, "+491", "2026-11-10T10:00:00", call_type=2)  # Verpasst
+    _call(connection, "+492", "2026-11-10T11:00:00", call_type=10)  # Abgelehnt
+    _call(connection, "+493", "2026-11-10T12:00:00", call_type=1)  # Eingehend
+
+    found = people(connection, HistoryFilter(kind="missed"))
+
+    assert [p.key for p in found] == ["n+491"]
+
+
+def test_voicemail_filter_keeps_only_voicemails(connection):
+    _call(connection, "+491", "2026-11-10T10:00:00")
+    _voicemail(connection, "+492", "2026-11-10T11:00:00")
+
+    found = entries(connection, filter=HistoryFilter(kind="voicemail"))
+
+    assert [e.number for e in found] == ["+492"]
+
+
+def test_entries_respect_date_range_and_search_without_person_key(connection):
+    _call(connection, "+49171111", "2026-11-09T10:00:00")
+    _call(connection, "+49171111", "2026-11-10T10:00:00")
+    _call(connection, "+4930222", "2026-11-10T11:00:00")
+
+    found = entries(
+        connection, filter=HistoryFilter(search="0171", date_from=date(2026, 11, 10))
+    )
+
+    assert [(e.number, e.date) for e in found] == [("+49171111", "2026-11-10T10:00:00")]

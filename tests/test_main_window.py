@@ -1,7 +1,9 @@
+from datetime import date as Date
 import threading
 
 import pytest
 
+from PySide6.QtCore import QDate
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -1995,3 +1997,98 @@ def test_people_thread_delete_only_after_confirmation(qtbot, connection, mocker)
     question.return_value = QMessageBox.StandardButton.Yes
     _buttons(window._layout, "Löschen")[0].click()
     qtbot.waitUntil(lambda: gateway.count("voicemail_delete") == 1, timeout=2000)
+
+
+def _sidebar_labels(window):
+    lst = window._layout._people_list
+    return [lst.item(i).text().split("\n")[0] for i in range(lst.count())]
+
+
+def test_people_sidebar_search_and_date_narrow_whole_list(qtbot, connection):
+    _store_call(connection, "+49171111", "2026-11-10T10:00:00")
+    _store_call(connection, "+4930222", "2026-11-05T10:00:00")
+    window, _gateway = _people_window(qtbot, connection)
+    layout = window._layout
+    assert len(_sidebar_labels(window)) == 2
+
+    layout.search_edit.setText("0171")
+    layout._search_timer.timeout.emit()
+    assert len(_sidebar_labels(window)) == 1
+
+    layout.reset_filters()
+    layout.from_check.setChecked(True)
+    layout.from_edit.setDate(QDate(2026, 11, 8))
+    assert len(_sidebar_labels(window)) == 1
+    assert layout.reset_button.isVisibleTo(layout)
+
+    layout.reset_button.click()
+    assert len(_sidebar_labels(window)) == 2
+    assert not layout.reset_button.isVisibleTo(layout)
+
+
+def test_people_sidebar_kind_filter_missed_excludes_rejected(qtbot, connection):
+    _store_call(connection, "+491", "2026-11-10T10:00:00", call_type=2)
+    _store_call(connection, "+492", "2026-11-10T11:00:00", call_type=10)
+    window, _gateway = _people_window(qtbot, connection)
+
+    window._layout.kind_combo.setCurrentIndex(window._layout.kind_combo.findData("missed"))
+
+    assert len(_sidebar_labels(window)) == 1
+
+
+def test_people_chronicle_lists_entries_and_click_opens_person(qtbot, connection):
+    _store_call(connection, "+491", "2026-11-10T10:00:00")
+    _store_call(connection, "+491", "2026-11-11T10:00:00")
+    _store_call(connection, "+492", "2026-11-09T10:00:00")
+    window, _gateway = _people_window(qtbot, connection)
+    layout = window._layout
+
+    layout.mode_button.setChecked(True)
+    assert layout._people_list.count() == 3
+    layout._people_list.setCurrentRow(2)
+
+    assert layout._thread.person_key == "n+492"
+
+
+def test_filter_survives_layout_switch_both_ways(qtbot, connection):
+    _store_call(connection, "+49171111", "2026-11-10T10:00:00")
+    window, _gateway = _people_window(qtbot, connection)
+    layout = window._layout
+    layout.search_edit.setText("0171")
+    layout.from_check.setChecked(True)
+    layout.from_edit.setDate(QDate(2026, 11, 8))
+
+    window._apply_settings_change(Config(layout="classic"))
+    assert window._layout.filter_state()["search"] == "0171"
+    window._apply_settings_change(Config(layout="people"))
+
+    state = window._layout.filter_state()
+    assert state["search"] == "0171"
+    assert state["date_from"] == Date(2026, 11, 8)
+
+
+def test_people_thread_respects_date_range_and_shows_reset(qtbot, connection):
+    _store_call(connection, "+491", "2026-11-05T10:00:00")
+    _store_call(connection, "+491", "2026-11-10T10:00:00")
+    window, _gateway = _people_window(qtbot, connection)
+    layout = window._layout
+    layout._people_list.setCurrentRow(0)
+    layout.from_check.setChecked(True)
+    layout.from_edit.setDate(QDate(2026, 11, 8))
+    thread = layout._thread
+
+    assert "Gefiltert" in thread.filter_note.text()
+    assert thread.filter_reset_button.isVisibleTo(thread)
+    thread.filter_reset_button.click()
+    assert not thread.filter_reset_button.isVisibleTo(thread)
+
+
+def test_people_search_shortcut_focuses_sidebar_search(qtbot, connection):
+    window, _gateway = _people_window(qtbot, connection)
+    window.show()
+    qtbot.waitExposed(window)
+    window.activateWindow()
+
+    window._layout.focus_search()
+
+    qtbot.waitUntil(lambda: window._layout.search_edit.hasFocus(), timeout=2000)
