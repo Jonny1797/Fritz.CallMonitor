@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   entries in the chosen period disappear. A "Filter aktiv" hint with "Alle Filter zurücksetzen"
   shows when a filter is on, and the open history is limited to the same dates. Search and dates
   are kept when you switch the layout; "/" and Ctrl+F focus the search.
+- Unseen entries: missed calls (not rejected ones) and new voicemails are highlighted and counted.
+  Opening a person marks everything of theirs as seen (and marks their new voicemails as read on
+  the Fritz!Box), so the highlight is gone the next time you look. "Personen" shows bold people
+  with a "(n neu)" badge, a count on the "Neu" filter (which now really shows only unseen entries)
+  and outlined entries in the thread; "Drei Spalten" highlights the rows and counts them in the
+  navigation. "Alle als gesehen markieren" clears everything at once. Older versions of the app
+  keep working with the same database.
 - "Drei Spalten" now has a navigation column on the left ("Anrufliste", "Anrufbeantworter",
   "Kontakte", "Sicherung & Import" – the last one is still empty) instead of tabs, switchable with
   Ctrl+1…4, and a detail pane on the right. Selecting a call, voicemail or contact shows the

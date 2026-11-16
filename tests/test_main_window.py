@@ -2177,3 +2177,71 @@ def test_classic_section_four_is_backup_placeholder_and_ctrl_4_switches(qtbot, c
 
     assert window._layout._nav.item(3).text() == "Sicherung & Import"
     assert window._layout._stack.currentIndex() == 3
+
+
+# --- Unseen (beide Anordnungen) ---
+
+
+
+def _seen_baseline(connection):
+    SyncStateRepository(connection).set("missed_calls_last_seen_at", "2026-06-01T00:00:00")
+
+
+def _unseen_fixture(connection):
+    _seen_baseline(connection)
+    _store_call(connection, "+49301234567", "2026-06-02T10:00:00", call_type=2)
+    _store_call(connection, "+49891111111", "2026-06-02T11:00:00", call_type=2)
+
+
+def test_people_opening_person_clears_their_unseen_count(qtbot, connection):
+    _unseen_fixture(connection)
+    window, _gateway = _people_window(qtbot, connection)
+    counts = []
+    window._layout.unseen_counts_changed.connect(lambda m, v: counts.append((m, v)))
+    window._layout.reload()
+    assert counts[-1] == (2, 0)
+    assert sum("(1 neu)" in text for text in _sidebar_labels(window)) == 2
+
+    window._layout.show_person("n+49301234567")
+
+    assert counts[-1] == (1, 0)
+    assert sum("(1 neu)" in text for text in _sidebar_labels(window)) == 1
+
+
+def test_people_mark_all_seen_clears_everything(qtbot, connection):
+    _unseen_fixture(connection)
+    window, _gateway = _people_window(qtbot, connection)
+    counts = []
+    window._layout.unseen_counts_changed.connect(lambda m, v: counts.append((m, v)))
+
+    window._layout.mark_all_seen_button.click()
+
+    assert counts[-1] == (0, 0)
+    assert not any("neu)" in text for text in _sidebar_labels(window))
+
+
+def test_people_opening_person_marks_new_voicemail_read_on_box(qtbot, connection):
+    _store_voicemail(connection, "+49301234567", "2026-06-02T10:00:00")
+    window, gateway = _people_window(qtbot, connection)
+
+    window._layout.show_person("n+49301234567")
+
+    qtbot.waitUntil(lambda: gateway.count("voicemail_mark_read") == 1)
+    qtbot.waitUntil(lambda: not window.background_tasks.is_running("voicemail-mark-read"))
+    assert gateway.count("voicemail_delete") == 0
+    assert "neu)" not in " ".join(_sidebar_labels(window))
+
+
+def test_classic_opening_person_clears_unseen_count_and_mark_all_seen(qtbot, connection):
+    _unseen_fixture(connection)
+    window, _gateway = _classic_window(qtbot, connection)
+    calls_tab = window._layout._calls_tab
+    assert calls_tab.new_missed_calls_count == 2
+
+    calls_tab.all_calls_view._table.selectRow(0)  # neuester Anruf: +49 891111111
+
+    assert calls_tab.new_missed_calls_count == 1
+    assert window._layout._nav.item(0).text() == "Anrufliste (1 neu verpasst)"
+
+    calls_tab.all_calls_view._mark_seen_button.click()
+    assert calls_tab.new_missed_calls_count == 0

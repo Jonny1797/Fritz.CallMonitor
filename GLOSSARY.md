@@ -56,6 +56,10 @@ _Avoid_: unanswered call
 The other side's number on a call: the called number for outgoing calls, the caller's number otherwise.
 _Avoid_: remote number, call number
 
+**Unseen**:
+A Missed call that is newer than both the global "gesehen" time and the "seen until" time of its Person, or a voicemail the Fritz!Box still marks as new. Opening a Person sets their "seen until" to now; Eingehend, Ausgehend and Abgelehnt are never unseen.
+_Avoid_: new (alone), unread
+
 **Live call**:
 An incoming call seen by the call monitor that the call history doesn't contain yet. It is Klingelt, then Verbunden once answered; after it ends it shows as Verpasst (never answered) or Eingehend (answered) until the next sync brings the real entry.
 _Avoid_: active call, pending call

@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 
 from fritz_callhistory.db.repository import (
     LocalPhonebookRepository,
+    PersonSeenRepository,
+    SyncStateRepository,
     VoicemailMessageRecord,
     VoicemailRepository,
 )
@@ -20,12 +22,37 @@ from fritz_callhistory.fritz.call_types import CallType, is_missed
 from fritz_callhistory.sync.caller_directory import CallerDirectory, CallerIdentity
 
 
+GLOBAL_SEEN_KEY = "missed_calls_last_seen_at"
+
+
+def global_seen_at(connection: sqlite3.Connection) -> str:
+    """Globaler Zeitpunkt für "Alle als gesehen markieren". Beim ersten Mal wird "jetzt"
+    gesetzt, damit vorhandene Historie nicht rückwirkend als neu gilt."""
+    state = SyncStateRepository(connection)
+    value = state.get(GLOBAL_SEEN_KEY)
+    if value is None:
+        value = datetime.now().isoformat()
+        state.set(GLOBAL_SEEN_KEY, value)
+    return value
+
+
+def is_unseen_call(call_type: int, when: str, global_seen: str, person_seen: str | None) -> bool:
+    """Ungesehen: ein Missed call (nur Verpasst) nach dem globalen und dem Personen-Zeitpunkt."""
+    return is_missed(call_type) and when > max(global_seen, person_seen or "")
+
+
+def mark_person_seen(
+    connection: sqlite3.Connection, person_key: str, when: str | None = None
+) -> None:
+    """Setzt "gesehen bis" der Person (Standard: jetzt)."""
+    PersonSeenRepository(connection).set(person_key, when or datetime.now().isoformat())
+
+
 @dataclass
 class HistoryFilter:
     """Filter für people() und entries(); leere Felder filtern nichts.
 
-    kind: "all", "new" (noch ohne eigene Logik, bis die Unseen-Zählung existiert: wie "all"),
-    "missed" (nur Verpasst, nicht Abgelehnt) oder "voicemail"."""
+    kind: "all", "new" (nur Unseen-Einträge), "missed" (nur Verpasst, nicht Abgelehnt) oder "voicemail"."""
 
     search: str = ""
     date_from: date | None = None  # inklusive
@@ -44,6 +71,7 @@ def _passes(
     identity: CallerIdentity | None,
     *,
     use_search: bool = True,
+    unseen: bool = False,
 ) -> bool:
     if flt is None:
         return True
@@ -55,6 +83,8 @@ def _passes(
     if flt.kind == "missed" and (call_type is None or not is_missed(call_type)):
         return False
     if flt.kind == "voicemail" and call_type is not None:
+        return False
+    if flt.kind == "new" and not unseen:
         return False
     if use_search and flt.search and identity is not None:
         return CallerDirectory.matches(flt.search, identity)
@@ -70,6 +100,7 @@ class PersonSummary:
     last_activity: str = ""
     # Anruftyp der letzten Aktivität; None, wenn es ein Anrufbeantworter war.
     last_call_type: int | None = None
+    unseen_count: int = 0
 
 
 def person_key_of(identity: CallerIdentity) -> str:
@@ -85,21 +116,29 @@ def people(
     rows = connection.execute(
         """
         SELECT contacts.primary_number AS number, calls.call_date AS date,
-               calls.call_type AS call_type
+               calls.call_type AS call_type, 0 AS is_new
         FROM calls JOIN contacts ON contacts.id = calls.contact_id
         WHERE calls.call_type NOT IN (?, ?)
         UNION ALL
-        SELECT caller_number, message_date, NULL FROM voicemail_messages
+        SELECT caller_number, message_date, NULL, is_new FROM voicemail_messages
         """,
         (CallType.ACTIVE_INCOMING, CallType.ACTIVE_OUTGOING),
     ).fetchall()
     directory = CallerDirectory.for_connection(connection)
     identities = directory.identify_many(list({row["number"] for row in rows}))
 
+    global_seen = global_seen_at(connection)
+    seen_until = PersonSeenRepository(connection).all()
     persons: dict[str, PersonSummary] = {}
     for row in rows:
         identity = identities[row["number"]]
-        if not _passes(filter, row["date"], row["call_type"], identity):
+        key = person_key_of(identity)
+        unseen = (
+            bool(row["is_new"])
+            if row["call_type"] is None
+            else is_unseen_call(row["call_type"], row["date"], global_seen, seen_until.get(key))
+        )
+        if not _passes(filter, row["date"], row["call_type"], identity, unseen=unseen):
             continue
         person = persons.get(person_key_of(identity))
         if person is None:
@@ -108,6 +147,7 @@ def people(
             )
         if identity.number not in person.numbers:
             person.numbers.append(identity.number)
+        person.unseen_count += unseen
         if row["date"] > person.last_activity:
             person.last_activity = row["date"]
             person.last_call_type = row["call_type"]
@@ -126,6 +166,7 @@ class HistoryEntry:
     duration_seconds: int | None = None
     device: str | None = None
     voicemail: VoicemailMessageRecord | None = None
+    unseen: bool = False
 
 
 def entries(
@@ -153,10 +194,17 @@ def entries(
     raw_numbers = list({r["number"] for r in call_rows} | {m.caller_number for m in messages})
     identities = directory.identify_many(raw_numbers)
 
+    global_seen = global_seen_at(connection)
+    seen_until = PersonSeenRepository(connection).all()
     result: list[HistoryEntry] = []
     for row in call_rows:
         identity = identities[row["number"]]
-        if not _passes(filter, row["date"], row["call_type"], identity, use_search=use_search):
+        unseen = is_unseen_call(
+            row["call_type"], row["date"], global_seen, seen_until.get(person_key_of(identity))
+        )
+        if not _passes(
+            filter, row["date"], row["call_type"], identity, use_search=use_search, unseen=unseen
+        ):
             continue
         result.append(
             HistoryEntry(
@@ -166,11 +214,15 @@ def entries(
                 call_type=row["call_type"],
                 duration_seconds=row["duration"],
                 device=row["device"],
+                unseen=unseen,
             )
         )
     for message in messages:
         identity = identities[message.caller_number]
-        if not _passes(filter, message.message_date, None, identity, use_search=use_search):
+        unseen = message.is_new
+        if not _passes(
+            filter, message.message_date, None, identity, use_search=use_search, unseen=unseen
+        ):
             continue
         result.append(
             HistoryEntry(
@@ -179,12 +231,20 @@ def entries(
                 number=identity.number,
                 duration_seconds=message.duration_seconds,
                 voicemail=message,
+                unseen=unseen,
             )
         )
     if person_key is not None:
         result = [e for e in result if e.person_key == person_key]
     result.sort(key=lambda e: e.date)
     return result
+
+
+def unseen_totals(connection: sqlite3.Connection) -> tuple[int, int]:
+    """(ungesehene verpasste Anrufe, neue Anrufbeantworter-Nachrichten) über alle Personen."""
+    all_entries = entries(connection)
+    missed = sum(1 for e in all_entries if e.unseen and e.voicemail is None)
+    return missed, sum(1 for e in all_entries if e.unseen and e.voicemail is not None)
 
 
 @dataclass

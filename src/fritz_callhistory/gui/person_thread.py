@@ -26,11 +26,21 @@ from fritz_callhistory.fritz.exceptions import FritzBoxError
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.gui.models import _format_duration, port_device_display
 from fritz_callhistory.sync.box_gateway import BoxGateway
-from fritz_callhistory.sync.history import HistoryEntry, HistoryFilter, entries, person_header
+from fritz_callhistory.sync.history import (
+    HistoryEntry,
+    HistoryFilter,
+    entries,
+    mark_person_seen,
+    person_header,
+)
 from fritz_callhistory.sync.normalize import format_number_display
 
 _AUDIO_KEY = "voicemail-audio"
 _ACTION_KEY = "voicemail-action"
+_MARK_READ_KEY = "voicemail-mark-read"
+# Ungesehene Einträge: Umrandung (Blase) bzw. umrandeter, fetter Hinweis
+_UNSEEN_STYLE = "border: 1px solid #d08000; border-radius: 6px; padding: 2px 6px; font-weight: bold;"
+_UNSEEN_BUBBLE_STYLE = "_VoicemailBubble { border: 2px solid #d08000; border-radius: 6px; }"
 
 _NUMBER_TYPE_LABELS = {
     "home": "Privat",
@@ -99,6 +109,10 @@ class _VoicemailBubble(QFrame):
 class PersonThread(QWidget):
     call_requested = Signal(str)
     reset_filter_requested = Signal()
+    # Die Person wurde geöffnet und als gesehen markiert (Zähler in den Anordnungen aktualisieren).
+    person_seen = Signal()
+    # Neue Nachrichten der Person sind auf der Box (und lokal) als gelesen markiert.
+    messages_marked_read = Signal()
 
     def __init__(
         self,
@@ -174,6 +188,32 @@ class PersonThread(QWidget):
             self._playing_id = None
         self._person_key = person_key
         self.reload()
+        # Erst nach dem Aufbau markieren: der Verlauf zeigt so noch, was neu war.
+        self._mark_person_seen(person_key)
+
+    def _mark_person_seen(self, person_key: str) -> None:
+        """Öffnen einer Person: "gesehen bis" jetzt; neue Nachrichten auch auf der Box gelesen."""
+        mark_person_seen(self._conn, person_key)
+        new_messages = [
+            e.voicemail
+            for e in entries(self._conn, person_key)
+            if e.voicemail is not None and e.voicemail.is_new
+        ]
+        if new_messages and self._gateway.has_credentials:
+            self._background_tasks.start(
+                lambda: [self._gateway.voicemail_mark_read(m) for m in new_messages],
+                self,
+                lambda _result: self._on_marked_read(new_messages),
+                lambda error: self.status_label.setText(f"Markieren fehlgeschlagen: {error}"),
+                key=_MARK_READ_KEY,
+            )
+        self.person_seen.emit()
+
+    def _on_marked_read(self, messages: list[VoicemailMessageRecord]) -> None:
+        for message in messages:
+            self._voicemail_repo.mark_read_locally(message.id)
+        self.person_seen.emit()
+        self.messages_marked_read.emit()
 
     def set_filter(self, flt: HistoryFilter) -> None:
         """Datum und Art des Filters begrenzen den Verlauf; der Suchtext gilt nur der Liste."""
@@ -257,6 +297,8 @@ class PersonThread(QWidget):
         clock = when.strftime("%H:%M") if when else entry.date
         if entry.voicemail is not None:
             bubble = _VoicemailBubble(entry.voicemail, clock)
+            if entry.unseen:
+                bubble.setStyleSheet(_UNSEEN_BUBBLE_STYLE)
             bubble.play_clicked.connect(self._on_play_clicked)
             bubble.delete_clicked.connect(self._on_delete_clicked)
             bubble.seek_requested.connect(self._player.setPosition)
@@ -270,6 +312,8 @@ class PersonThread(QWidget):
             if device != "-":
                 text += f" · {device}"
             label = QLabel(text)
+            if entry.unseen:
+                label.setStyleSheet(_UNSEEN_STYLE)
             row = QWidget()
             box = QHBoxLayout(row)
             if call_types.is_outgoing(call_type):
@@ -280,6 +324,8 @@ class PersonThread(QWidget):
                 box.addStretch()
             return row
         note = QLabel(f"{kind} · {clock}")
+        if entry.unseen:
+            note.setStyleSheet(_UNSEEN_STYLE)
         note.setAlignment(Qt.AlignmentFlag.AlignCenter)
         return note
 

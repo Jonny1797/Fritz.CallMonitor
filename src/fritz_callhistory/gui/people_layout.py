@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from PySide6.QtCore import QDate, Qt
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from fritz_callhistory.db.repository import SyncStateRepository
 from fritz_callhistory.fritz import call_types
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.gui.main_layout import MainLayout
@@ -35,6 +37,7 @@ from fritz_callhistory.sync.history import (
     entries,
     people,
     person_header,
+    unseen_totals,
 )
 
 _KEY_ROLE = Qt.ItemDataRole.UserRole
@@ -93,6 +96,8 @@ class PeopleLayout(MainLayout):
         self.filter_hint = QLabel("Filter aktiv")
         self.reset_button = QPushButton("Alle Filter zurücksetzen")
         self.reset_button.clicked.connect(self.reset_filters)
+        self.mark_all_seen_button = QPushButton("Alle als gesehen markieren")
+        self.mark_all_seen_button.clicked.connect(self.mark_all_seen)
         self.kind_combo.currentIndexChanged.connect(lambda _: self._on_filter_changed())
         self.quick_combo.activated.connect(self._on_quick_chosen)
         for widget in (self.from_check, self.to_check):
@@ -118,6 +123,7 @@ class PeopleLayout(MainLayout):
         hint.addWidget(self.filter_hint)
         hint.addWidget(self.reset_button)
         side.addLayout(hint)
+        side.addWidget(self.mark_all_seen_button)
         side.addWidget(self._people_list, 1)
         self._placeholder = QLabel("Person links auswählen.")
         self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -125,6 +131,7 @@ class PeopleLayout(MainLayout):
         self._thread = PersonThread(connection, background_tasks, gateway)
         self._thread.call_requested.connect(self.call_requested)
         self._thread.reset_filter_requested.connect(self.reset_filters)
+        self._thread.person_seen.connect(lambda: self._refresh_sidebar())
         self._right = QStackedWidget()
         self._right.addWidget(self._placeholder)
         self._right.addWidget(self._thread)
@@ -212,6 +219,11 @@ class PeopleLayout(MainLayout):
         self._search_timer.stop()
         self._on_filter_changed()
 
+    def mark_all_seen(self) -> None:
+        """"Alle als gesehen markieren": verschiebt den globalen Zeitpunkt auf jetzt."""
+        SyncStateRepository(self._conn).set("missed_calls_last_seen_at", datetime.now().isoformat())
+        self.reload()
+
     @staticmethod
     def _describe(person: PersonSummary) -> str:
         what = (
@@ -223,7 +235,8 @@ class PeopleLayout(MainLayout):
             when = datetime.fromisoformat(person.last_activity).strftime("%d.%m.%Y %H:%M")
         except ValueError:
             when = person.last_activity
-        return f"{person.label}\n{what} · {when}"
+        badge = f"  ({person.unseen_count} neu)" if person.unseen_count else ""
+        return f"{person.label}{badge}\n{what} · {when}"
 
     def _on_current_changed(self, current: QListWidgetItem | None, _previous) -> None:
         if current is None:
@@ -233,6 +246,14 @@ class PeopleLayout(MainLayout):
         self._right.setCurrentWidget(self._thread)
 
     def reload(self) -> None:
+        selected = self._refresh_sidebar()
+        if selected is not None and self._selected_key() == selected:
+            self._thread.reload()
+        elif selected is not None:
+            self._right.setCurrentWidget(self._placeholder)
+
+    def _refresh_sidebar(self) -> str | None:
+        """Baut die Liste neu auf (Filter, Zähler); gibt den zuvor gewählten Schlüssel zurück."""
         selected = self._selected_key()
         # Signale pausieren: das Neuaufbauen der Liste soll den Faden nicht zurücksetzen.
         self._people_list.blockSignals(True)
@@ -243,14 +264,25 @@ class PeopleLayout(MainLayout):
             for person in people(self._conn, self._filter):
                 item = QListWidgetItem(self._describe(person))
                 item.setData(_KEY_ROLE, person.key)
+                if person.unseen_count:
+                    bold = QFont()
+                    bold.setBold(True)
+                    item.setFont(bold)
                 self._people_list.addItem(item)
                 if person.key == selected:
                     self._people_list.setCurrentItem(item)
         self._people_list.blockSignals(False)
-        if selected is not None and self._selected_key() == selected:
-            self._thread.reload()
-        elif selected is not None:
-            self._right.setCurrentWidget(self._placeholder)
+        self._update_unseen_counts()
+        return selected
+
+    def _update_unseen_counts(self) -> None:
+        missed, voicemails = unseen_totals(self._conn)
+        new_index = self.kind_combo.findData("new")
+        self.kind_combo.setItemText(
+            new_index, f"Neu ({missed + voicemails})" if missed + voicemails else "Neu"
+        )
+        self.mark_all_seen_button.setEnabled(missed > 0)
+        self.unseen_counts_changed.emit(missed, voicemails)
 
     def _fill_chronicle(self, selected: str | None) -> None:
         labels = {p.key: p.label for p in people(self._conn)}
@@ -267,6 +299,10 @@ class PeopleLayout(MainLayout):
             label = labels.get(entry.person_key, entry.number)
             item = QListWidgetItem(f"{label}\n{what} · {when}")
             item.setData(_KEY_ROLE, entry.person_key)
+            if entry.unseen:
+                bold = QFont()
+                bold.setBold(True)
+                item.setFont(bold)
             self._people_list.addItem(item)
             if entry.person_key == selected and self._people_list.currentItem() is None:
                 self._people_list.setCurrentItem(item)

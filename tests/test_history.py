@@ -215,3 +215,82 @@ def test_entries_respect_date_range_and_search_without_person_key(connection):
     )
 
     assert [(e.number, e.date) for e in found] == [("+49171111", "2026-11-10T10:00:00")]
+
+
+# --- Unseen (pro Person "gesehen bis", global, Anrufbeantworter is_new) ---
+
+from fritz_callhistory.db.repository import SyncStateRepository  # noqa: E402
+from fritz_callhistory.sync.history import mark_person_seen, unseen_totals  # noqa: E402
+
+
+def _set_global_seen(connection, value):
+    SyncStateRepository(connection).set("missed_calls_last_seen_at", value)
+
+
+def test_missed_call_is_unseen_only_after_global_timestamp(connection):
+    _set_global_seen(connection, "2026-06-02T00:00:00")
+    _call(connection, "+49301234567", "2026-06-01T10:00:00", call_type=2)
+    _call(connection, "+49301234567", "2026-06-03T10:00:00", call_type=2)
+
+    [person] = people(connection)
+    flags = [e.unseen for e in entries(connection)]
+
+    assert person.unseen_count == 1
+    assert flags == [False, True]
+
+
+def test_person_timestamp_hides_older_missed_calls_of_that_person_only(connection):
+    _set_global_seen(connection, "2026-06-01T00:00:00")
+    _call(connection, "+49301234567", "2026-06-02T10:00:00", call_type=2)
+    _call(connection, "+49891111111", "2026-06-02T10:00:00", call_type=2)
+
+    mark_person_seen(connection, "n+49301234567", "2026-06-02T12:00:00")
+
+    unseen = {p.key: p.unseen_count for p in people(connection)}
+    assert unseen == {"n+49301234567": 0, "n+49891111111": 1}
+
+
+def test_only_missed_is_unseen_not_rejected_incoming_outgoing(connection):
+    _set_global_seen(connection, "2026-06-01T00:00:00")
+    for call_type in (1, 3, 10):
+        _call(connection, "+49301234567", f"2026-06-02T1{call_type % 10}:00:00", call_type)
+
+    [person] = people(connection)
+
+    assert person.unseen_count == 0
+    assert not any(e.unseen for e in entries(connection))
+
+
+def test_voicemail_is_unseen_while_is_new(connection):
+    _set_global_seen(connection, "2026-06-10T00:00:00")  # global zählt für AB nicht
+    _voicemail(connection, "+49301234567", "2026-06-01T10:00:00")
+    mark_person_seen(connection, "n+49301234567", "2026-06-20T00:00:00")
+
+    [person] = people(connection)
+    assert person.unseen_count == 1
+
+    connection.execute("UPDATE voicemail_messages SET is_new = 0")
+    [person] = people(connection)
+    assert person.unseen_count == 0
+
+
+def test_kind_new_lists_only_unseen_people_and_entries(connection):
+    _set_global_seen(connection, "2026-06-01T00:00:00")
+    _call(connection, "+49301234567", "2026-06-02T10:00:00", call_type=2)
+    _call(connection, "+49301234567", "2026-06-03T10:00:00", call_type=1)
+    _call(connection, "+49891111111", "2026-06-02T10:00:00", call_type=1)
+
+    flt = HistoryFilter(kind="new")
+
+    assert [p.key for p in people(connection, flt)] == ["n+49301234567"]
+    assert [e.date for e in entries(connection, filter=flt)] == ["2026-06-02T10:00:00"]
+
+
+def test_unseen_totals_count_missed_calls_and_new_voicemails(connection):
+    _set_global_seen(connection, "2026-06-01T00:00:00")
+    _call(connection, "+49301234567", "2026-06-02T10:00:00", call_type=2)
+    _call(connection, "+49891111111", "2026-06-02T11:00:00", call_type=2)
+    _voicemail(connection, "+49891111111", "2026-06-02T12:00:00")
+    mark_person_seen(connection, "n+49891111111", "2026-06-02T11:30:00")
+
+    assert unseen_totals(connection) == (1, 1)

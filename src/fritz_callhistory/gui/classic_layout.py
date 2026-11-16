@@ -65,6 +65,8 @@ class ClassicLayout(MainLayout):
 
         self._detail = DetailPane(connection, background_tasks, gateway)
         self._detail.call_requested.connect(self.call_requested)
+        self._detail.thread.person_seen.connect(self._calls_tab.refresh_seen)
+        self._detail.thread.messages_marked_read.connect(self._voicemail_view.reload)
         self._calls_tab.all_calls_view.call_selected.connect(self._detail.show_call)
         self._voicemail_view.message_selected.connect(self._detail.show_voicemail)
         self._phonebook_tab.contact_selected.connect(

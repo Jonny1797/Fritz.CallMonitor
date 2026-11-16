@@ -669,6 +669,27 @@ class SyncStateRepository:
         self._conn.commit()
 
 
+class PersonSeenRepository:
+    """Pro Person "gesehen bis" (Tabelle person_seen); Schlüssel wie in sync/history.py."""
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._conn = connection
+
+    def all(self) -> dict[str, str]:
+        rows = self._conn.execute("SELECT person_key, seen_until FROM person_seen").fetchall()
+        return {row["person_key"]: row["seen_until"] for row in rows}
+
+    def set(self, person_key: str, seen_until: str) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO person_seen (person_key, seen_until) VALUES (?, ?)
+            ON CONFLICT (person_key) DO UPDATE SET seen_until = excluded.seen_until
+            """,
+            (person_key, seen_until),
+        )
+        self._conn.commit()
+
+
 @dataclass
 class VoicemailMessageRecord:
     id: int
