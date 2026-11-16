@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- "Hilfe → Nach Updates suchen…" checks GitHub for a newer Release (only when triggered) and shows
+  the release notes. "Jetzt aktualisieren" downloads the matching file with a cancellable progress
+  dialog, verifies it against the Release's `SHA256SUMS`, swaps it in place of the running file and
+  offers "Jetzt neu starten" / "Später"; a later check reports "Neustart ausstehend" instead of
+  downloading again. Quitting the app during the download cancels it. The previous file is kept as
+  `.old` and removed on the next start, together with any leftover `.new` from an aborted download
+  (on Windows with retries while the old process still holds `.old`). When the app
+  cannot update itself (running from source, folder not writable, unsupported OS, no matching file)
+  the reason is shown and the release page opens instead. Only Releases after the first one
+  shipping this feature can be installed via the menu.
+- New "Hilfe" menu with "Über…" showing the app name, installed version, repository link and
+  Python/Qt versions.
+
+### Changed
+
+- Release pipeline: the build fails if the built version differs from the tag, and every Release
+  publishes a `SHA256SUMS` file (also mirrored to Forgejo).
+- The app version is now derived from the git tag (setuptools-scm) instead of `pyproject.toml`;
+  the build backend switched from `uv_build` to setuptools. Builds without git metadata get `0.0.0`.
+- Internal: Background tasks accept any app error with a German message (not only Box errors) and
+  can report progress and be cancelled, as groundwork for the app update. No visible change.
+
 ### Fixed
 
 - A live call that ended without ever being answered now shows as "Verpasst" (highlighted

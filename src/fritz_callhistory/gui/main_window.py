@@ -3,16 +3,19 @@ Suche, Detailansicht und Sync-Aktion im Menü (im Hintergrund-Thread)."""
 
 from __future__ import annotations
 
+import os
 import sqlite3
+import subprocess
 
-from PySide6.QtCore import QTimer, Qt
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QShortcut
+from PySide6.QtCore import QTimer, QUrl, Qt
+from PySide6.QtGui import QAction, QCloseEvent, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QMainWindow,
     QMenu,
     QMessageBox,
+    QProgressDialog,
     QSystemTrayIcon,
     QTabWidget,
     QVBoxLayout,
@@ -24,7 +27,17 @@ from fritz_callhistory import config as config_module
 from fritz_callhistory.config import Config
 from fritz_callhistory.db.repository import ContactRepository
 from fritz_callhistory.fritz.exceptions import FritzBoxAuthError, FritzBoxError
-from fritz_callhistory.gui.background_tasks import BackgroundTasks
+from fritz_callhistory.app_update import (
+    AppUpdater,
+    ReleaseAvailable,
+    RestartPending,
+    UpdateCancelled,
+    UpToDate,
+)
+from fritz_callhistory.errors import AppError
+from fritz_callhistory.gui import update_dialogs
+from fritz_callhistory.gui.about_dialog import show_about_dialog
+from fritz_callhistory.gui.background_tasks import BackgroundTasks, CancelHandle
 from fritz_callhistory.gui.calls_tab import CallsTab
 from fritz_callhistory.gui.callmonitor_worker import CallMonitorThread
 from fritz_callhistory.gui.credentials_dialog import CredentialsDialog
@@ -37,6 +50,7 @@ from fritz_callhistory.gui.voicemail_view import VoicemailView
 from fritz_callhistory.sync.box_gateway import BoxGateway
 from fritz_callhistory.sync.caller_directory import CallerDirectory
 from fritz_callhistory.sync.normalize import format_number_display
+from fritz_callhistory.version import APP_NAME
 
 # Letzte Absicherung für closeEvent(): Sync und Box-Import haben
 # in fritz/client.py zwar ein Netzwerk-Timeout, das deckt aber z.B. keinen
@@ -52,9 +66,11 @@ class MainWindow(QMainWindow):
         connection: sqlite3.Connection,
         config: Config,
         gateway: BoxGateway,
+        app_updater: AppUpdater | None = None,
     ) -> None:
         super().__init__()
-        self.setWindowTitle("Fritz!Box Anrufhistorie")
+        self._app_updater = app_updater
+        self.setWindowTitle(APP_NAME)
         self.resize(900, 600)
 
         # Besitzer aller einmaligen Hintergrundaufgaben (Sync, Wählen, Beenden-Ablauf).
@@ -64,6 +80,9 @@ class MainWindow(QMainWindow):
         self._gateway = gateway
         self._config = config
         self._quit_requested = False
+        self._restart_command: list[str] | None = None
+        # Laufende Update-Installation (Abbruch-Griff, Fortschrittsdialog); Beenden bricht ab.
+        self._update_install: tuple[CancelHandle, QProgressDialog] | None = None
         self._sync_auth_declined = False
         self._last_sync_user_initiated = False
 
@@ -152,6 +171,15 @@ class MainWindow(QMainWindow):
         self._phonebook_menu.addSeparator()
         self._phonebook_menu.addAction(self._phonebook_import_from_box_action)
 
+        self._about_action = QAction("Über…", self)
+        self._about_action.triggered.connect(lambda: show_about_dialog(self))
+        self._check_update_action = QAction("Nach Updates suchen…", self)
+        self._check_update_action.setEnabled(app_updater is not None)
+        self._check_update_action.triggered.connect(self._check_for_updates)
+        self._help_menu = self.menuBar().addMenu("Hilfe")
+        self._help_menu.addAction(self._check_update_action)
+        self._help_menu.addAction(self._about_action)
+
         # Zwei Shortcuts für dieselbe Aktion: "/" ist die vertraute Konvention
         # (GitHub, Slack, ...), landet aber auf einer deutschen Tastatur auf
         # einer Shift-Ebene (QWERTZ) - Ctrl+F als layoutunabhängiger
@@ -177,7 +205,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(0, self._trigger_sync)
 
         self._tray_icon = QSystemTrayIcon(app_icon(), self)
-        self._tray_icon.setToolTip("Fritz!Box Anrufhistorie")
+        self._tray_icon.setToolTip(APP_NAME)
 
         self._tray_menu = QMenu(self)
         self._tray_show_action = QAction("Anzeigen", self)
@@ -219,6 +247,11 @@ class MainWindow(QMainWindow):
         if not self.background_tasks.is_quitting:
             if self._call_monitor is not None:
                 self._call_monitor.stop()
+            # Laufenden Update-Download abbrechen, statt auf den Failsafe zu warten.
+            if self._update_install is not None:
+                handle, progress = self._update_install
+                handle.cancel()
+                progress.close()
             # Ab jetzt starten keine Hintergrundaufgaben mehr, ihre Callbacks entfallen.
             self.background_tasks.begin_quit()
 
@@ -236,6 +269,7 @@ class MainWindow(QMainWindow):
         if self._call_monitor is not None:
             self._call_monitor.wait(2000)
         super().closeEvent(event)
+        self._launch_restart()
 
         # quitOnLastWindowClosed (Qt's impliziter "letztes Fenster zu ->
         # beenden"-Mechanismus) hat sich in der Praxis als nicht zuverlässig
@@ -546,3 +580,94 @@ class MainWindow(QMainWindow):
         if self._show_credentials_dialog():
             self._sync_auth_declined = False
             self.statusBar().showMessage("Zugangsdaten gespeichert.", 5000)
+
+    def _check_for_updates(self) -> None:
+        """Hilfe → Nach Updates suchen…: einzige Stelle, die eine Anfrage an GitHub auslöst."""
+        if self._app_updater is None:
+            return
+        self.background_tasks.start(
+            self._app_updater.check,
+            self,
+            self._on_update_checked,
+            self._on_update_check_failed,
+            key="app-update-check",
+        )
+
+    def _on_update_checked(self, result: object) -> None:
+        if isinstance(result, UpToDate):
+            update_dialogs.show_up_to_date(self, result.version)
+        elif isinstance(result, RestartPending):
+            if update_dialogs.ask_restart_pending(self, result.version):
+                self._restart_into_new_version()
+        elif isinstance(result, ReleaseAvailable):
+            if result.can_self_update:
+                if update_dialogs.ask_update_now(self, result):
+                    self._install_update(result)
+            elif update_dialogs.ask_open_release_page(self, result):
+                QDesktopServices.openUrl(QUrl(result.page_url))
+
+    def _install_update(self, release: ReleaseAvailable) -> None:
+        """Lädt und installiert das Release als Background task mit Fortschrittsdialog."""
+        if self._app_updater is None:
+            return
+        updater = self._app_updater
+        handle = CancelHandle()
+        dialog = update_dialogs.make_progress_dialog(self, release.version)
+        dialog.canceled.connect(handle.cancel)
+
+        def finish() -> None:
+            self._update_install = None
+            self._check_update_action.setEnabled(True)
+            dialog.canceled.disconnect(handle.cancel)  # close() würde sonst „abbrechen“ melden
+            dialog.close()
+
+        def on_success(_result: object) -> None:
+            finish()
+            if update_dialogs.ask_restart_after_install(self, release.version):
+                self._restart_into_new_version()
+
+        def on_error(error: AppError) -> None:
+            finish()
+            if isinstance(error, UpdateCancelled):
+                self.statusBar().showMessage("Update abgebrochen.", 5000)
+            else:
+                update_dialogs.show_error(self, error.user_message)
+
+        started = self.background_tasks.start(
+            lambda control: updater.install(
+                release, control.report_progress, lambda: control.is_cancelled
+            ),
+            self,
+            on_success,
+            on_error,
+            key="app-update-install",
+            on_progress=lambda value: dialog.setValue(int(value)),  # type: ignore[arg-type]
+            cancel=handle,
+        )
+        if started:
+            self._update_install = (handle, dialog)
+            # Der Dialog ist nicht modal: währenddessen keine zweite Update-Suche anbieten.
+            self._check_update_action.setEnabled(False)
+            dialog.show()
+        else:
+            dialog.deleteLater()
+
+    def _restart_into_new_version(self) -> None:
+        """Beendet über den normalen Quit-Pfad und startet danach die neue Datei."""
+        if self._app_updater is None:
+            return
+        self._restart_command = self._app_updater.restart_command()
+        self._request_quit()
+
+    def _launch_restart(self) -> None:
+        if self._restart_command is None:
+            return
+        command, self._restart_command = self._restart_command, None
+        env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")  # onefile: frisch entpacken
+        try:
+            subprocess.Popen(command, env=env, start_new_session=True, close_fds=True)
+        except OSError:
+            pass  # Neustart ist nur Komfort; der Nutzer kann die App von Hand starten
+
+    def _on_update_check_failed(self, error: AppError) -> None:
+        update_dialogs.show_error(self, error.user_message)
