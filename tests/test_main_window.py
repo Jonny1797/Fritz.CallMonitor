@@ -700,11 +700,11 @@ def test_open_contact_requested_navigates_to_contact(qtbot, connection, mocker):
 
     window._on_ring("0", "030 1234567", "069987654")
     popup = window._incoming_call_popups["0"]
-    window._layout._tabs.setCurrentIndex(2)
+    window._layout._nav.setCurrentRow(2)
 
     popup.open_contact_requested.emit(contact_id)
 
-    assert window._layout._tabs.currentIndex() == 0
+    assert window._layout._nav.currentRow() == 0
     contacts_view = window._layout._calls_tab.contacts_view
     assert contacts_view._table.selectionModel().selectedRows()[0].row() == 0
 
@@ -725,10 +725,10 @@ def test_main_window_has_three_tabs(qtbot, connection):
     window = _make_window(connection)
     qtbot.addWidget(window)
 
-    assert window._layout._tabs.count() == 3
-    assert window._layout._tabs.tabText(0) == "Alle Anrufe"
-    assert window._layout._tabs.tabText(1) == "Anrufbeantworter"
-    assert window._layout._tabs.tabText(2) == "Telefonbuch"
+    assert window._layout._nav.count() == 4
+    assert window._layout._nav.item(0).text() == "Anrufliste"
+    assert window._layout._nav.item(1).text() == "Anrufbeantworter"
+    assert window._layout._nav.item(2).text() == "Kontakte"
 
 
 def test_all_calls_tab_label_shows_new_missed_count_on_startup(qtbot, connection):
@@ -751,21 +751,21 @@ def test_all_calls_tab_label_shows_new_missed_count_on_startup(qtbot, connection
     window = _make_window(connection)
     qtbot.addWidget(window)
 
-    assert window._layout._tabs.tabText(0) == "Alle Anrufe (1 neu verpasst)"
+    assert window._layout._nav.item(0).text() == "Anrufliste (1 neu verpasst)"
 
 
 def test_all_calls_tab_label_stays_plain_when_no_new_missed_calls(qtbot, connection):
     window = _make_window(connection)
     qtbot.addWidget(window)
 
-    assert window._layout._tabs.tabText(0) == "Alle Anrufe"
+    assert window._layout._nav.item(0).text() == "Anrufliste"
 
 
 def test_all_calls_tab_label_updates_after_manual_reload(qtbot, connection):
     SyncStateRepository(connection).set(_LAST_SEEN_KEY, "2026-06-01T00:00:00")
     window = _make_window(connection)
     qtbot.addWidget(window)
-    assert window._layout._tabs.tabText(0) == "Alle Anrufe"
+    assert window._layout._nav.item(0).text() == "Anrufliste"
 
     contacts = ContactRepository(connection)
     calls = CallRepository(connection)
@@ -783,7 +783,7 @@ def test_all_calls_tab_label_updates_after_manual_reload(qtbot, connection):
     )
     window._layout._calls_tab.reload()
 
-    assert window._layout._tabs.tabText(0) == "Alle Anrufe (1 neu verpasst)"
+    assert window._layout._nav.item(0).text() == "Anrufliste (1 neu verpasst)"
 
 
 def test_live_call_ended_triggers_sync(qtbot, connection):
@@ -866,16 +866,17 @@ def test_tab_shortcuts_are_wired_to_correct_indices(qtbot, connection):
         QKeySequence("Ctrl+1"),
         QKeySequence("Ctrl+2"),
         QKeySequence("Ctrl+3"),
+        QKeySequence("Ctrl+4"),
     ]
 
     window._tab_shortcuts[1].activated.emit()
-    assert window._layout._tabs.currentIndex() == 1
+    assert window._layout._nav.currentRow() == 1
 
     window._tab_shortcuts[2].activated.emit()
-    assert window._layout._tabs.currentIndex() == 2
+    assert window._layout._nav.currentRow() == 2
 
     window._tab_shortcuts[0].activated.emit()
-    assert window._layout._tabs.currentIndex() == 0
+    assert window._layout._nav.currentRow() == 0
 
 
 def test_ctrl_d_shortcut_is_wired_to_dial_selected_row_in_active_tab(qtbot, connection):
@@ -1425,7 +1426,7 @@ def test_focus_search_shortcut_on_voicemail_tab_does_nothing_and_does_not_raise(
     window = _make_window(connection)
     qtbot.addWidget(window)
     _activate(qtbot, window)
-    window._layout._tabs.setCurrentWidget(window._layout._voicemail_view)
+    window._layout._nav.setCurrentRow(1)
 
     window._focus_search_shortcut.activated.emit()
     window._focus_search_shortcut_ctrl_f.activated.emit()
@@ -1869,7 +1870,7 @@ def test_layout_is_classic_by_default(qtbot, connection):
     window = _make_window(connection)
     qtbot.addWidget(window)
 
-    assert window._layout.section_count == 3
+    assert window._layout.section_count == 4
 
 
 def test_switching_layout_in_settings_swaps_central_area(qtbot, connection, mocker):
@@ -1896,7 +1897,7 @@ def test_switching_layout_in_settings_swaps_central_area(qtbot, connection, mock
         return_value=Config(layout="classic"),
     )
     window._open_settings_dialog()
-    assert window._layout.section_count == 3
+    assert window._layout.section_count == 4
 
 
 def test_switching_layout_keeps_running_background_task(qtbot, connection, mocker):
@@ -2092,3 +2093,87 @@ def test_people_search_shortcut_focuses_sidebar_search(qtbot, connection):
     window._layout.focus_search()
 
     qtbot.waitUntil(lambda: window._layout.search_edit.hasFocus(), timeout=2000)
+
+
+def _classic_window(qtbot, connection):
+    config = Config(layout="classic")
+    gateway = FakeGateway(config, has_credentials=True)
+    window = MainWindow(connection, config, gateway)
+    qtbot.addWidget(window)
+    return window, gateway
+
+
+def _contact_with_two_numbers(connection):
+    contact_id = LocalPhonebookRepository(connection).create(
+        display_name="Anna", notes="Nachbarin",
+        numbers=[("+491761111111", "+491761111111", "mobile", True),
+                 ("+49301234567", "+49301234567", "home", False)],
+    )
+    CallerDirectory.for_connection(connection).refresh_names()
+    return contact_id
+
+
+def test_classic_selecting_call_shows_person_details_and_full_history(qtbot, connection):
+    _contact_with_two_numbers(connection)
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
+    _store_call(connection, "+491761111111", "2026-06-02T11:00:00", call_type=2)
+    window, _gateway = _classic_window(qtbot, connection)
+    calls = window._layout._calls_tab.all_calls_view
+
+    calls._table.selectRow(1)  # ältester Anruf (Sortierung: neueste zuerst)
+
+    detail = window._layout._detail
+    assert "Eingehend" in detail.details_label.text()
+    assert "01.06.2026 10:00" in detail.details_label.text()
+    assert "Dauer: 1:05 min" in detail.details_label.text()
+    thread = detail.thread
+    assert thread._title.text() == "Anna"
+    assert thread._notes.text() == "Nachbarin"
+    # Verlauf: beide Nummern der Person
+    assert any("Verpasst" in label.text() for label in thread.findChildren(QLabel))
+    assert _buttons(window._layout, "Mobil anrufen")
+
+
+def test_classic_anrufen_in_detail_pane_dials_through_gateway(qtbot, connection):
+    _contact_with_two_numbers(connection)
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
+    window, gateway = _classic_window(qtbot, connection)
+    window._layout._calls_tab.all_calls_view._table.selectRow(0)
+
+    [button] = _buttons(window._layout, "Privat anrufen")
+    button.click()
+
+    qtbot.waitUntil(lambda: gateway.count("dial") == 1, timeout=2000)
+    assert ("dial", "+49301234567") in gateway.calls
+
+
+def test_classic_selecting_voicemail_shows_details_and_person(qtbot, connection):
+    _store_voicemail(connection, "+49301234567", "2026-06-03T09:00:00")
+    window, _gateway = _classic_window(qtbot, connection)
+    window._layout.show_section(1)
+
+    window._layout._voicemail_view._table.selectRow(0)
+
+    detail = window._layout._detail
+    assert "Anrufbeantworter" in detail.details_label.text()
+    assert detail.thread.person_key == "n+49301234567"
+    assert window._layout._stack.currentIndex() == 1
+
+
+def test_classic_selecting_contact_shows_header(qtbot, connection):
+    contact_id = _contact_with_two_numbers(connection)
+    window, _gateway = _classic_window(qtbot, connection)
+    window._layout.show_section(2)
+
+    window._layout._phonebook_tab._table.selectRow(0)
+
+    assert window._layout._detail.thread.person_key == f"c{contact_id}"
+
+
+def test_classic_section_four_is_backup_placeholder_and_ctrl_4_switches(qtbot, connection):
+    window, _gateway = _classic_window(qtbot, connection)
+
+    window._tab_shortcuts[3].activated.emit()
+
+    assert window._layout._nav.item(3).text() == "Sicherung & Import"
+    assert window._layout._stack.currentIndex() == 3

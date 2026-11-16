@@ -1,15 +1,24 @@
-"""Anordnung "Drei Spalten" (vorerst die bisherigen Tabs): Alle Anrufe,
-Anrufbeantworter, Telefonbuch."""
+"""Anordnung "Drei Spalten": Navigationsspalte links (Anrufliste, Anrufbeantworter,
+Kontakte, Sicherung & Import), die jeweilige Ansicht in der Mitte und rechts der
+Detailbereich mit dem Verlauf der gewählten Person."""
 
 from __future__ import annotations
 
 import sqlite3
 from typing import Any
 
-from PySide6.QtWidgets import QTabWidget, QVBoxLayout
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QSplitter,
+    QStackedWidget,
+)
 
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.gui.calls_tab import CallsTab
+from fritz_callhistory.gui.detail_pane import DetailPane
 from fritz_callhistory.gui.main_layout import MainLayout
 from fritz_callhistory.gui.models import focus_search_if_supported
 from fritz_callhistory.gui.phonebook_view import PhonebookTab
@@ -17,8 +26,11 @@ from fritz_callhistory.gui.voicemail_view import VoicemailView
 from fritz_callhistory.sync.box_gateway import BoxGateway
 
 
+_SECTION_TITLES = ["Anrufliste", "Anrufbeantworter", "Kontakte", "Sicherung & Import"]
+
+
 class ClassicLayout(MainLayout):
-    section_count = 3
+    section_count = 4
 
     def __init__(
         self,
@@ -47,10 +59,28 @@ class ClassicLayout(MainLayout):
         )
         self._calls_tab.number_double_clicked.connect(self._phonebook_tab.add_or_edit_number)
 
-        self._tabs = QTabWidget()
-        self._tabs.addTab(self._calls_tab, "Alle Anrufe")
-        self._tabs.addTab(self._voicemail_view, "Anrufbeantworter")
-        self._tabs.addTab(self._phonebook_tab, "Telefonbuch")
+        # Platzhalter bis zur Sicherung (eigenes Ticket)
+        self._backup_placeholder = QLabel("Sicherung & Import folgt.")
+        self._backup_placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self._detail = DetailPane(connection, background_tasks, gateway)
+        self._detail.call_requested.connect(self.call_requested)
+        self._calls_tab.all_calls_view.call_selected.connect(self._detail.show_call)
+        self._voicemail_view.message_selected.connect(self._detail.show_voicemail)
+        self._phonebook_tab.contact_selected.connect(
+            lambda contact_id: self._detail.show_person(f"c{contact_id}")
+        )
+
+        self._nav = QListWidget()
+        self._nav.addItems(_SECTION_TITLES)
+        self._nav.setMaximumWidth(190)
+        self._stack = QStackedWidget()
+        self._stack.addWidget(self._calls_tab)
+        self._stack.addWidget(self._voicemail_view)
+        self._stack.addWidget(self._phonebook_tab)
+        self._stack.addWidget(self._backup_placeholder)
+        self._nav.currentRowChanged.connect(self._stack.setCurrentIndex)
+        self._nav.setCurrentRow(0)
         # AllCallsView.__init__ (innerhalb CallsTab) hat _reload() bereits vor
         # der obigen Signal-Verbindung ausgeführt - die erste
         # new_missed_calls_changed-Emission kam daher ohne Empfänger an.
@@ -59,17 +89,24 @@ class ClassicLayout(MainLayout):
         self._update_all_calls_tab_label(self._calls_tab.new_missed_calls_count)
         self._update_voicemail_tab_label(self._voicemail_view.new_voicemail_count)
 
-        layout = QVBoxLayout(self)
-        layout.addWidget(self._tabs)
+        splitter = QSplitter()
+        splitter.addWidget(self._stack)
+        splitter.addWidget(self._detail)
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 2)
+
+        layout = QHBoxLayout(self)
+        layout.addWidget(self._nav)
+        layout.addWidget(splitter, 1)
 
     # Zähler/Beschriftungen
     def _update_all_calls_tab_label(self, count: int) -> None:
-        label = f"Alle Anrufe ({count} neu verpasst)" if count else "Alle Anrufe"
-        self._tabs.setTabText(0, label)
+        label = f"Anrufliste ({count} neu verpasst)" if count else "Anrufliste"
+        self._nav.item(0).setText(label)
 
     def _update_voicemail_tab_label(self, count: int) -> None:
         label = f"Anrufbeantworter ({count} neu)" if count else "Anrufbeantworter"
-        self._tabs.setTabText(1, label)
+        self._nav.item(1).setText(label)
 
     def _on_new_missed_calls_changed(self, count: int) -> None:
         self._update_all_calls_tab_label(count)
@@ -84,16 +121,19 @@ class ClassicLayout(MainLayout):
         self._calls_tab.reload_contacts()
         self._calls_tab.reload()
         self._voicemail_view.reload()
+        self._detail.reload()
 
     def show_section(self, index: int) -> None:
-        if 0 <= index < self._tabs.count():
-            self._tabs.setCurrentIndex(index)
+        if 0 <= index < self._nav.count():
+            self._nav.setCurrentRow(index)
 
     def focus_search(self) -> None:
-        focus_search_if_supported(self._tabs.currentWidget())
+        focus_search_if_supported(self._stack.currentWidget())
 
     def dial_selected(self) -> None:
-        self._tabs.currentWidget().dial_selected()
+        widget = self._stack.currentWidget()
+        if hasattr(widget, "dial_selected"):
+            widget.dial_selected()
 
     def show_person(self, person_key: str) -> None:
         # Nur Telefonbuchkontakte ("c<ID>") haben hier eine Ansicht.
@@ -101,7 +141,7 @@ class ClassicLayout(MainLayout):
             return
         # Kann von jedem Tab aus ausgelöst werden (z.B. dem Popup bei einem
         # eingehenden Anruf) - deshalb explizit zurück auf "Alle Anrufe" wechseln.
-        self._tabs.setCurrentIndex(0)
+        self._nav.setCurrentRow(0)
         self._calls_tab.show_contact(int(person_key[1:]))
 
     def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:

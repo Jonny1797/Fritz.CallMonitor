@@ -53,6 +53,8 @@ class AllCallsView(QWidget):
     live_call_ended = Signal()
     call_requested = Signal(str)
     search_changed = Signal(str)
+    # Ausgewählter Eintrag (CallWithContact oder LiveCall)
+    call_selected = Signal(object)
 
     def __init__(
         self,
@@ -132,6 +134,7 @@ class AllCallsView(QWidget):
         self._table = QTableView()
         configure_table(self._table, self._proxy)
         self._table.doubleClicked.connect(self._on_row_double_clicked)
+        self._table.selectionModel().selectionChanged.connect(self._on_selection_changed)
         install_call_context_menu(
             self._table, self._proxy, self._number_for_row, self.call_requested.emit
         )
@@ -304,6 +307,11 @@ class AllCallsView(QWidget):
         self._new_missed_count_label.setText(f"{count} neu verpasst" if count else "")
         self._mark_seen_button.setEnabled(count > 0)
         self.new_missed_calls_changed.emit(count)
+
+    def _on_selection_changed(self, *_args) -> None:
+        row = selected_source_row(self._table, self._proxy)
+        if row is not None:
+            self.call_selected.emit(self._model.call_at(row))
 
     def _on_row_double_clicked(self, index: QModelIndex) -> None:
         if self._model.column_id(index.column()) != "name_number":

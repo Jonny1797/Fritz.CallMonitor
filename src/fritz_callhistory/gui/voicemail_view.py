@@ -65,6 +65,7 @@ class _SeekSlider(QSlider):
 class VoicemailView(QWidget):
     call_requested = Signal(str)
     new_voicemail_count_changed = Signal(int)
+    message_selected = Signal(object)
 
     def __init__(
         self,
@@ -102,6 +103,7 @@ class VoicemailView(QWidget):
         configure_table(self._table, self._proxy)
         self._table.doubleClicked.connect(self._on_row_double_clicked)
         self._table.selectionModel().selectionChanged.connect(self._update_action_buttons)
+        self._table.selectionModel().selectionChanged.connect(self._emit_message_selected)
 
         self._play_button = QPushButton("Abspielen")
         self._play_button.setEnabled(False)
@@ -167,6 +169,11 @@ class VoicemailView(QWidget):
         if not rows:
             return None
         return self._model.message_at(self._proxy.mapToSource(rows[0]).row())
+
+    def _emit_message_selected(self, *_args) -> None:
+        message = self._selected_message()
+        if message is not None:
+            self.message_selected.emit(message)
 
     def dial_selected(self) -> None:
         self._on_call_button_clicked()

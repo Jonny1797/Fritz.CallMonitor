@@ -28,6 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   entries in the chosen period disappear. A "Filter aktiv" hint with "Alle Filter zurücksetzen"
   shows when a filter is on, and the open history is limited to the same dates. Search and dates
   are kept when you switch the layout; "/" and Ctrl+F focus the search.
+- "Drei Spalten" now has a navigation column on the left ("Anrufliste", "Anrufbeantworter",
+  "Kontakte", "Sicherung & Import" – the last one is still empty) instead of tabs, switchable with
+  Ctrl+1…4, and a detail pane on the right. Selecting a call, voicemail or contact shows the
+  person's name, numbers, notes and an "Anrufen" button per number, the details of the selected
+  call (type, time, duration, device, port) and the person's full history across all of their
+  numbers. The "Gruppieren" switch in the call list is now called "Nach Person gruppieren".
 - "Hilfe → Nach Updates suchen…" checks GitHub for a newer Release (only when triggered) and shows
   the release notes. "Jetzt aktualisieren" downloads the matching file with a cancellable progress
   dialog, verifies it against the Release's `SHA256SUMS`, swaps it in place of the running file and

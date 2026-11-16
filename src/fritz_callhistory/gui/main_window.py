@@ -59,7 +59,7 @@ _SHUTDOWN_FAILSAFE_MS = 30_000
 
 
 # Ctrl+1…n schalten Bereiche um; die Anordnung ignoriert Indizes ausserhalb ihrer Bereiche.
-_MAX_SECTIONS = 3
+_MAX_SECTIONS = 4
 
 
 class MainWindow(QMainWindow):
