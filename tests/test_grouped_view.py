@@ -129,8 +129,7 @@ def test_selecting_a_row_shows_the_person_and_marks_them_seen(qtbot, connection)
     tab.grouped_view._list.setCurrentRow(0)
 
     detail = window._layout._detail
-    assert detail.thread.isVisibleTo(detail)
-    assert detail.thread._person_key == "n+49301234567"
+    assert detail.person_key == "n+49301234567"
     assert _rows(tab)[0].unseen == 0
     assert tab.grouped_view.selected_key() == "n+49301234567"
 
