@@ -2640,3 +2640,47 @@ def test_running_call_strip_shows_headline_and_open_button(qtbot, connection):
     assert display.headline_label.text() == "Gespräch läuft"
     assert display.open_button.text() == "Verlauf öffnen"
     assert display.open_button.isVisibleTo(display)
+
+
+def test_backup_section_hides_detail_pane_and_restores_it(qtbot, connection):
+    window = _make_window(connection)
+    qtbot.addWidget(window)
+    window.show()
+    layout = window._layout
+    assert layout._detail.isVisibleTo(window)
+
+    layout.show_section(3)
+    assert not layout._detail.isVisibleTo(window)
+
+    layout.show_section(0)
+    assert layout._detail.isVisibleTo(window)
+
+
+def test_backup_panel_has_two_cards_with_actions(qtbot, connection):
+    from fritz_callhistory.gui.backup_panel import BackupPanel
+
+    panel = BackupPanel(connection)
+    qtbot.addWidget(panel)
+
+    cards = panel.cards()
+    assert len(cards) == 2
+    assert panel.backup_button.parent() is cards[0]
+    assert panel.restore_button.parent() is cards[0]
+    assert panel.import_from_box_button.parent() is cards[1]
+    assert panel.import_from_file_button.parent() is cards[1]
+    assert panel.export_to_file_button.parent() is cards[1]
+    assert panel.last_backup_label.text().startswith("Letzte Sicherung:")
+
+
+def test_backup_panel_grid_wraps_cards_when_narrow(qtbot, connection):
+    from fritz_callhistory.gui.backup_panel import BackupPanel
+
+    panel = BackupPanel(connection)
+    qtbot.addWidget(panel)
+    panel.resize(900, 400)
+    panel.show()
+    first, second = panel.cards()
+    assert first.geometry().y() == second.geometry().y()
+
+    panel.resize(300, 600)
+    qtbot.waitUntil(lambda: first.geometry().y() < second.geometry().y())
