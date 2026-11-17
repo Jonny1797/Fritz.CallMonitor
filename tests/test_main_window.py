@@ -681,9 +681,12 @@ def test_two_simultaneous_calls_get_independent_popups(qtbot, connection, mocker
 
 
 def test_open_contact_requested_navigates_to_contact(qtbot, connection, mocker):
-    contacts = ContactRepository(connection)
-    contact_id = contacts.upsert("+49301234567")
-    contacts.set_display_name(contact_id, "Max Mustermann")
+    contact_id = LocalPhonebookRepository(connection).create(
+        display_name="Max Mustermann", notes=None,
+        numbers=[("+49301234567", "+49301234567", "home", True)],
+    )
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
+    CallerDirectory.for_connection(connection).refresh_names()
 
     window = _make_window(connection)
     qtbot.addWidget(window)
@@ -696,8 +699,7 @@ def test_open_contact_requested_navigates_to_contact(qtbot, connection, mocker):
     popup.open_contact_requested.emit(contact_id)
 
     assert window._layout._nav.currentRow() == 0
-    contacts_view = window._layout._calls_tab.contacts_view
-    assert contacts_view._table.selectionModel().selectedRows()[0].row() == 0
+    assert window._layout._calls_tab.grouped_view.selected_key() == f"c{contact_id}"
 
 
 def test_call_monitor_connection_lost_message_shown_only_once(qtbot, connection):

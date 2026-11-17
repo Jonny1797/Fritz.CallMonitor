@@ -63,7 +63,7 @@ class ClassicLayout(MainLayout):
         )
 
         self._phonebook_tab = PhonebookTab(connection, background_tasks, gateway)
-        self._phonebook_tab.contacts_changed.connect(self._calls_tab.reload_contacts)
+        self._phonebook_tab.contacts_changed.connect(self._calls_tab.reload)
         self._phonebook_tab.call_requested.connect(self.call_requested)
         self._phonebook_tab.import_from_box_availability_changed.connect(
             self.import_from_box_availability_changed
@@ -71,7 +71,6 @@ class ClassicLayout(MainLayout):
         self._phonebook_tab.import_from_box_availability_changed.connect(
             self._backup_panel_import_availability
         )
-        self._calls_tab.number_double_clicked.connect(self._phonebook_tab.add_or_edit_number)
 
         self._backup_panel = BackupPanel(connection)
         self._backup_panel.backup_requested.connect(self.backup_requested)
@@ -87,6 +86,7 @@ class ClassicLayout(MainLayout):
         self._detail.contact_changed.connect(self._on_contact_changed)
         self._detail.messages_marked_read.connect(self._voicemail_view.reload)
         self._calls_tab.all_calls_view.call_selected.connect(self._detail.show_call)
+        self._calls_tab.person_selected.connect(self._detail.show_person)
         self._voicemail_view.message_selected.connect(self._detail.show_voicemail)
         self._phonebook_tab.contact_selected.connect(
             lambda contact_id: self._detail.show_person(f"c{contact_id}")
@@ -167,7 +167,6 @@ class ClassicLayout(MainLayout):
 
     def _on_contact_changed(self, _person_key: str) -> None:
         self._phonebook_tab.reload()
-        self._calls_tab.reload_contacts()
         self._calls_tab.reload()
         self._running_call.refresh_names()
 
@@ -179,7 +178,6 @@ class ClassicLayout(MainLayout):
 
     # MainLayout
     def reload(self) -> None:
-        self._calls_tab.reload_contacts()
         self._running_call.refresh_names()
         self._calls_tab.reload()
         self._voicemail_view.reload()
@@ -209,9 +207,8 @@ class ClassicLayout(MainLayout):
         # Kann von jedem Tab aus ausgelöst werden (z.B. dem Popup bei einem
         # eingehenden Anruf) - deshalb explizit zurück auf "Alle Anrufe" wechseln.
         self._nav.setCurrentRow(0)
-        if person_key.startswith("c") and person_key[1:].isdigit():
-            self._calls_tab.show_contact(int(person_key[1:]))
-        self._detail.show_person(person_key)
+        # CallsTab meldet die Person über person_selected an den Detailbereich.
+        self._calls_tab.show_person(person_key)
 
     def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
         self._calls_tab.on_live_ring(connection_id, caller_number, called_number)
