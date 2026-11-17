@@ -716,9 +716,9 @@ def test_main_window_has_three_tabs(qtbot, connection):
     qtbot.addWidget(window)
 
     assert window._layout._nav.count() == 4
-    assert window._layout._nav.item(0).text() == "Anrufliste"
-    assert window._layout._nav.item(1).text() == "Anrufbeantworter"
-    assert window._layout._nav.item(2).text() == "Kontakte"
+    assert window._layout._nav.label(0) == "Anrufliste"
+    assert window._layout._nav.label(1) == "Anrufbeantworter"
+    assert window._layout._nav.label(2) == "Kontakte"
 
 
 def test_all_calls_tab_label_shows_new_missed_count_on_startup(qtbot, connection):
@@ -741,21 +741,22 @@ def test_all_calls_tab_label_shows_new_missed_count_on_startup(qtbot, connection
     window = _make_window(connection)
     qtbot.addWidget(window)
 
-    assert window._layout._nav.item(0).text() == "Anrufliste (1 neu verpasst)"
+    assert window._layout._nav.badge(0) == "1"
 
 
 def test_all_calls_tab_label_stays_plain_when_no_new_missed_calls(qtbot, connection):
     window = _make_window(connection)
     qtbot.addWidget(window)
 
-    assert window._layout._nav.item(0).text() == "Anrufliste"
+    assert window._layout._nav.label(0) == "Anrufliste"
+    assert window._layout._nav.badge(0) == ""
 
 
 def test_all_calls_tab_label_updates_after_manual_reload(qtbot, connection):
     SyncStateRepository(connection).set(_LAST_SEEN_KEY, "2026-06-01T00:00:00")
     window = _make_window(connection)
     qtbot.addWidget(window)
-    assert window._layout._nav.item(0).text() == "Anrufliste"
+    assert window._layout._nav.badge(0) == ""
 
     contacts = ContactRepository(connection)
     calls = CallRepository(connection)
@@ -773,7 +774,7 @@ def test_all_calls_tab_label_updates_after_manual_reload(qtbot, connection):
     )
     window._layout._calls_tab.reload()
 
-    assert window._layout._nav.item(0).text() == "Anrufliste (1 neu verpasst)"
+    assert window._layout._nav.badge(0) == "1"
 
 
 def test_live_call_ended_triggers_sync(qtbot, connection):
@@ -2115,7 +2116,7 @@ def test_classic_section_four_is_backup_placeholder_and_ctrl_4_switches(qtbot, c
 
     window._tab_shortcuts[3].activated.emit()
 
-    assert window._layout._nav.item(3).text() == "Sicherung & Import"
+    assert window._layout._nav.label(3) == "Sicherung & Import"
     assert window._layout._stack.currentIndex() == 3
 
 
@@ -2181,7 +2182,7 @@ def test_classic_opening_person_clears_unseen_count_and_mark_all_seen(qtbot, con
     calls_tab.all_calls_view._table.selectRow(0)  # neuester Anruf: +49 891111111
 
     assert calls_tab.new_missed_calls_count == 1
-    assert window._layout._nav.item(0).text() == "Anrufliste (1 neu verpasst)"
+    assert window._layout._nav.badge(0) == "1"
 
     calls_tab.all_calls_view._mark_seen_button.click()
     assert calls_tab.new_missed_calls_count == 0
@@ -2602,3 +2603,40 @@ def test_backup_runs_as_background_task_with_key_backup(qtbot, tmp_path, mocker,
 
     assert started == ["backup"]
     qtbot.waitUntil(lambda: "Sicherung gespeichert" in window._layout.message(), timeout=3000)
+
+
+def test_nav_foot_counts_stored_entries(qtbot, connection):
+    _store_call(connection, "+491111111", "2026-06-05T10:00:00")
+    _store_call(connection, "+492222222", "2026-06-06T10:00:00")
+    window = _make_window(connection)
+    qtbot.addWidget(window)
+
+    assert window._layout._nav.foot_text() == "2 Einträge lokal gespeichert"
+
+    _store_call(connection, "+493333333", "2026-06-07T10:00:00")
+    window._layout.reload()
+
+    assert window._layout._nav.foot_text() == "3 Einträge lokal gespeichert"
+
+
+def test_nav_click_switches_section(qtbot, connection):
+    window = _make_window(connection)
+    qtbot.addWidget(window)
+
+    window._layout._nav.button(2).click()
+
+    assert window._layout._stack.currentIndex() == 2
+    assert window._layout._nav.currentRow() == 2
+
+
+def test_running_call_strip_shows_headline_and_open_button(qtbot, connection):
+    window = _make_window(connection)
+    qtbot.addWidget(window)
+    display = window._layout._running_call
+
+    window.show()
+    window._layout.on_live_ring("1", "+49 176 1111111", "")
+
+    assert display.headline_label.text() == "Gespräch läuft"
+    assert display.open_button.text() == "Verlauf öffnen"
+    assert display.open_button.isVisibleTo(display)

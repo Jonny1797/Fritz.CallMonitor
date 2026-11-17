@@ -49,7 +49,10 @@ class DetailPane(QWidget):
         self.thread = PersonThread(connection, background_tasks, gateway)
         self.thread.call_requested.connect(self.call_requested)
         self.thread.hide()
+        self.details_label.setContentsMargins(14, 12, 14, 0)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
         layout.addWidget(self.details_label)
         layout.addWidget(self.thread, 1)
 

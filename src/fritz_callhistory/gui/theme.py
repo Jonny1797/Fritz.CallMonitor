@@ -289,6 +289,14 @@ QLabel[role="error"] {{ color: {t["missed"]}; }}
     background: {t["surface"]}; border: 1px solid {live_line}; border-radius: 14px;
 }}
 #runningCall QLabel {{ color: {t["fg"]}; border: 0; }}
+#runningCall #liveDot {{ background: {t["live"]}; border-radius: 4px; }}
+#runningCall #liveHeadline {{ font-weight: 700; }}
+#runningCall #liveTimer {{ font-family: "{FONT_MONO}"; }}
+
+/* "Drei Spalten": Navigation und Trennlinien */
+#sideNav {{ background: {t["surface-2"]}; border-right: 1px solid {t["line"]}; }}
+#sideNav QLabel {{ border: 0; }}
+QSplitter#mainSplitter::handle {{ background: {t["line"]}; }}
 
 /* Anordnung "Personen" */
 #sidebar {{ background: {t["surface-2"]}; border-right: 1px solid {t["line"]}; }}
