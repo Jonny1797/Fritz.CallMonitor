@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a large timer and an "Öffnen" button, and settings, credentials, contact editing, phonebook
   picker, update dialogs, about and confirmation message boxes use theme buttons, inputs, check
   boxes, group boxes and progress bars with no hardcoded colours.
+- "Sicherung & Import" in "Drei Spalten" now spans the list and the detail column (the detail pane
+  is hidden while the section is shown) and shows its actions as cards in a responsive grid: one
+  card "Sicherung" (back up, restore, last backup) and one card "Telefonbuch" (import from Box,
+  import and export file), each with an icon title, a short description and normal-width buttons
+  (primary for the main action). The "Personen" dialog uses the same panel. All actions work as
+  before.
 - "Drei Spalten" now looks like one piece: the navigation (with an icon per entry, round count
   badges for new missed calls and new voicemails instead of "(2 neu verpasst)", the active entry
   in the soft accent colour and "n Einträge lokal gespeichert" at the bottom), the list and the

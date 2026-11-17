@@ -100,6 +100,8 @@ _ICONS = {
     "calendar": '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
     "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
     "check": '<path d="M5 12l5 5 9-10"/>',
+    "download": '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    "upload": '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
 }
 
 
@@ -279,6 +281,12 @@ QLabel[role="muted"] {{ color: {t["muted"]}; }}
 QLabel[role="small"] {{ color: {t["muted"]}; font-size: 12px; }}
 QLabel[role="brand"] {{ font-weight: 700; }}
 QLabel[role="error"] {{ color: {t["missed"]}; }}
+QLabel[role="heading"] {{ font-size: 15px; font-weight: 600; }}
+
+/* Karten in "Sicherung & Import" */
+#backupCard {{
+    background: {t["surface"]}; border: 1px solid {t["line"]}; border-radius: 8px;
+}}
 
 /* Personenkopf, Streifen und Verlauf in "Personen" */
 #personHeader {{ background: {t["surface"]}; border-bottom: 1px solid {t["line"]}; }}
