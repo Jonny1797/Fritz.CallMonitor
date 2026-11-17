@@ -225,12 +225,16 @@ class FlowLayout(QLayout):
     def minimumSize(self) -> QSize:
         size = QSize()
         for item in self._items:
+            if item.isEmpty():
+                continue  # verborgene Widgets beanspruchen keinen Platz
             size = size.expandedTo(item.minimumSize())
         return size
 
     def _arrange(self, rect: QRect, apply: bool) -> int:
         x, y, line_height = rect.x(), rect.y(), 0
         for item in self._items:
+            if item.isEmpty():
+                continue  # verborgene Widgets beanspruchen keinen Platz
             hint = item.sizeHint()
             if x + hint.width() > rect.right() + 1 and line_height > 0:
                 x = rect.x()
