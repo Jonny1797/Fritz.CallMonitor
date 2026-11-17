@@ -83,9 +83,9 @@ class ClassicLayout(MainLayout):
 
         self._detail = DetailPane(connection, background_tasks, gateway)
         self._detail.call_requested.connect(self.call_requested)
-        self._detail.thread.person_seen.connect(self._calls_tab.refresh_seen)
-        self._detail.thread.contact_changed.connect(self._on_contact_changed)
-        self._detail.thread.messages_marked_read.connect(self._voicemail_view.reload)
+        self._detail.person_seen.connect(self._calls_tab.refresh_seen)
+        self._detail.contact_changed.connect(self._on_contact_changed)
+        self._detail.messages_marked_read.connect(self._voicemail_view.reload)
         self._calls_tab.all_calls_view.call_selected.connect(self._detail.show_call)
         self._voicemail_view.message_selected.connect(self._detail.show_voicemail)
         self._phonebook_tab.contact_selected.connect(
@@ -101,6 +101,8 @@ class ClassicLayout(MainLayout):
         self._stack.addWidget(self._backup_panel)
         self._nav.currentRowChanged.connect(self._stack.setCurrentIndex)
         self._nav.currentRowChanged.connect(self._update_detail_visibility)
+        # Der Detailbereich zeigt nie eine Person aus der vorherigen Ansicht.
+        self._nav.currentRowChanged.connect(lambda _row: self._detail.clear())
         self._nav.setCurrentRow(0)
         # AllCallsView.__init__ (innerhalb CallsTab) hat _reload() bereits vor
         # der obigen Signal-Verbindung ausgeführt - die erste

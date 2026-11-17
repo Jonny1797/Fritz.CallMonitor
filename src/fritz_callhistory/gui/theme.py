@@ -288,6 +288,16 @@ QLabel[role="heading"] {{ font-size: 15px; font-weight: 600; }}
     background: {t["surface"]}; border: 1px solid {t["line"]}; border-radius: 8px;
 }}
 
+/* Detailbereich in "Drei Spalten": Panels und kompakter Verlauf */
+#panel, #historyFrame {{
+    background: {t["surface"]}; border: 1px solid {t["line"]}; border-radius: 8px;
+}}
+#detailScroll, #detailBody {{ background: transparent; border: 0; }}
+#historyRow {{ border: 0; border-bottom: 1px solid {t["line"]}; background: transparent; }}
+#historyRow[last="true"] {{ border-bottom: 0; }}
+#historyRow QLabel {{ border: 0; background: transparent; font-size: 13px; }}
+#panel QLabel {{ border: 0; background: transparent; }}
+
 /* Personenkopf, Streifen und Verlauf in "Personen" */
 #personHeader {{ background: {t["surface"]}; border-bottom: 1px solid {t["line"]}; }}
 #avatarLarge {{
