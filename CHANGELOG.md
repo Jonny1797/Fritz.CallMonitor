@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows the player, the note and "Auf der Fritz!Box löschen" in the detail pane (double-click starts
   playback, "Anrufen" is in the person header). Playing still marks the message as read on the box
   and never deletes it; deleting still asks first.
+- "Nach Person gruppieren" in "Drei Spalten" now shows one row per Person instead of the old pair
+  of contacts and calls tables: avatar with initials, name (bold if the Person has unseen calls),
+  "n Einträge · zuletzt <time>", small per-call-type counts with coloured icons and an unseen
+  badge. A Person is a phonebook contact with all its numbers, otherwise a single caller; all
+  anonymous callers form one Person (the old per-number grouping, e.g. "Unbekannt", is gone).
+  The filter bar applies to the grouped rows too, and selecting a row opens the Person in the
+  detail pane and marks them seen.
 - The right pane of "Drei Spalten" now has the compact mockup structure: the shared person header
   (avatar, name, numbers with type, notes, "Anrufen" buttons, "Bearbeiten" or "Als Kontakt
   speichern"), an "Ausgewählter Anruf" panel (call type icon, bold call type, time, "Dauer" in
