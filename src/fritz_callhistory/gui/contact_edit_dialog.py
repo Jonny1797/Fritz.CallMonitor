@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from fritz_callhistory.db.repository import LocalPhonebookContact
+from fritz_callhistory.gui import theme
 from fritz_callhistory.sync.normalize import normalize_number
 from fritz_callhistory.sync.telefonbuch import ContactDraft, NumberDraft
 
@@ -72,6 +73,7 @@ class ContactEditDialog(QDialog):
         self._update_default_radio_visibility()
 
         add_number_button = QPushButton("+ Nummer hinzufügen")
+        add_number_button.setProperty("variant", "ghost")
         add_number_button.clicked.connect(lambda: self._add_number_row())
 
         form = QFormLayout()
@@ -85,6 +87,7 @@ class ContactEditDialog(QDialog):
         )
         buttons.accepted.connect(self._on_accept_clicked)
         buttons.rejected.connect(self.reject)
+        theme.style_button_box(buttons)
 
         note = QLabel(
             "Änderungen bleiben in der App und ändern nicht das Telefonbuch der Fritz!Box."
@@ -92,6 +95,8 @@ class ContactEditDialog(QDialog):
         note.setWordWrap(True)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(14)
         layout.addLayout(form)
         layout.addWidget(note)
         layout.addWidget(buttons)
@@ -113,7 +118,8 @@ class ContactEditDialog(QDialog):
         default_radio.setChecked(is_default)
         self._default_group.addButton(default_radio)
         remove_button = QPushButton("✕")
-        remove_button.setFixedWidth(28)
+        remove_button.setProperty("variant", "ghost")
+        remove_button.setFixedWidth(32)
         remove_button.clicked.connect(partial(self._remove_number_row, container))
 
         row.addWidget(number_edit)

@@ -136,6 +136,53 @@ def snapshot(out: Path, layout: str, size: tuple[int, int], suffix: str = "") ->
     window.close()
 
 
+def dialog_snapshots(out: Path, suffix: str = "") -> None:
+    """Popup, laufender Anruf (Karte) und Dialoge einzeln rendern (Ticket #62)."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from fritz_callhistory.gui.background_tasks import BackgroundTasks
+    from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
+    from fritz_callhistory.gui.credentials_dialog import CredentialsDialog
+    from fritz_callhistory.gui.incoming_call_popup import IncomingCallPopup
+    from fritz_callhistory.gui.phonebook_picker_dialog import PhonebookPickerDialog
+    from fritz_callhistory.gui.running_call import RunningCallDisplay
+    from fritz_callhistory.gui.settings_dialog import SettingsDialog
+    from tests.fakes import FakeGateway
+
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    migrate(conn)
+    seed(conn)
+    config = Config()
+
+    def save(widget, name: str) -> None:
+        widget.show()
+        QApplication.processEvents()
+        widget.grab().save(str(out / f"dialog_{name}{suffix}.png"))
+        widget.close()
+
+    save(
+        IncomingCallPopup("0", "Anna Becker", "+49 171 2345678", "Schwester", 1),
+        "popup",
+    )
+    card = RunningCallDisplay(conn, floating=True)
+    card.ring("1", "+491712345678")
+    card.connected("1")
+    save(card, "running_call_card")
+    save(SettingsDialog(config), "settings")
+    save(CredentialsDialog(config, BackgroundTasks(), FakeGateway(config)), "credentials")
+    save(ContactEditDialog(), "contact_edit")
+    picker = PhonebookPickerDialog()
+    picker.set_phonebooks([(0, "Telefonbuch"), (1, "Geschäftlich")])
+    save(picker, "phonebook_picker")
+    box = QMessageBox(
+        QMessageBox.Icon.Question, "Nachricht löschen?", "Diese Nachricht wirklich löschen?",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+    )
+    save(box, "message_box")
+
+
 def main() -> None:
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -151,6 +198,7 @@ def main() -> None:
     suffix = "_dark" if "--dark" in sys.argv else ""
     for layout in ("classic", "people"):
         snapshot(out, layout, size, suffix)
+    dialog_snapshots(out, suffix)
     app.quit()
 
 

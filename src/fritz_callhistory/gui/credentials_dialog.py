@@ -82,8 +82,11 @@ class CredentialsDialog(QDialog):
         )
         self._buttons.accepted.connect(self._on_accept_clicked)
         self._buttons.rejected.connect(self.reject)
+        theme.style_button_box(self._buttons)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(14)
         layout.addLayout(form)
         layout.addWidget(self._status_label)
         layout.addWidget(self._buttons)

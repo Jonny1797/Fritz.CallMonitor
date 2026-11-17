@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Dialogs, the incoming-call popup and the running-call card now follow the theme in light and
+  dark mode: the popup is a ringing card (round light-green phone icon, "Eingehender Anruf",
+  name, number in monospace, primary "Kontakt anzeigen" and ghost "Schließen"; still display-only),
+  the floating running-call card in "Personen" shows a live dot, "Gespräch läuft" above the name,
+  a large timer and an "Öffnen" button, and settings, credentials, contact editing, phonebook
+  picker, update dialogs, about and confirmation message boxes use theme buttons, inputs, check
+  boxes, group boxes and progress bars with no hardcoded colours.
 - "Sicherung & Import" in "Drei Spalten" now spans the list and the detail column (the detail pane
   is hidden while the section is shown) and shows its actions as cards in a responsive grid: one
   card "Sicherung" (back up, restore, last backup) and one card "Telefonbuch" (import from Box,
