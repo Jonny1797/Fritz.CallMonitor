@@ -233,6 +233,7 @@ class PeopleLayout(MainLayout):
         self._backup_panel.set_import_from_box_enabled(self._phonebook_tab.can_import_from_box)
         self._backup_dialog = QDialog(self)
         self._backup_dialog.setWindowTitle("Sicherung & Import")
+        self._backup_dialog.resize(640, 380)
         QVBoxLayout(self._backup_dialog).addWidget(self._backup_panel)
         self.backup_button = QPushButton("Sicherung && Import")
         self._apply_icons()
