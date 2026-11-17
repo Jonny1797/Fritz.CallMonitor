@@ -9,7 +9,6 @@ from typing import Any
 
 from PySide6.QtWidgets import (
     QHBoxLayout,
-    QListWidget,
     QSplitter,
     QVBoxLayout,
     QWidget,
@@ -23,13 +22,20 @@ from fritz_callhistory.gui.detail_pane import DetailPane
 from fritz_callhistory.gui.main_layout import MainLayout
 from fritz_callhistory.gui.models import focus_search_if_supported
 from fritz_callhistory.gui.phonebook_view import PhonebookTab
+from fritz_callhistory.gui.side_nav import SideNav
 from fritz_callhistory.gui.running_call import RunningCallDisplay
 from fritz_callhistory.gui.voicemail_view import VoicemailView
 from fritz_callhistory.gui.window_chrome import ChromeBar
+from fritz_callhistory.sync.backup import count_contents
 from fritz_callhistory.sync.box_gateway import BoxGateway
 
 
-_SECTION_TITLES = ["Anrufliste", "Anrufbeantworter", "Kontakte", "Sicherung & Import"]
+_SECTIONS = [
+    ("list", "Anrufliste"),
+    ("vm", "Anrufbeantworter"),
+    ("users", "Kontakte"),
+    ("archive", "Sicherung & Import"),
+]
 
 
 class ClassicLayout(MainLayout):
@@ -84,9 +90,8 @@ class ClassicLayout(MainLayout):
             lambda contact_id: self._detail.show_person(f"c{contact_id}")
         )
 
-        self._nav = QListWidget()
-        self._nav.addItems(_SECTION_TITLES)
-        self._nav.setMaximumWidth(190)
+        self._connection = connection
+        self._nav = SideNav(_SECTIONS)
         self._stack = QStackedWidget()
         self._stack.addWidget(self._calls_tab)
         self._stack.addWidget(self._voicemail_view)
@@ -101,8 +106,12 @@ class ClassicLayout(MainLayout):
         # abfragen statt nur aufs Signal zu vertrauen.
         self._update_all_calls_tab_label(self._calls_tab.new_missed_calls_count)
         self._update_voicemail_tab_label(self._voicemail_view.new_voicemail_count)
+        self._update_stored_entries()
 
         splitter = QSplitter()
+        splitter.setObjectName("mainSplitter")
+        splitter.setHandleWidth(1)
+        splitter.setChildrenCollapsible(False)
         splitter.addWidget(self._stack)
         splitter.addWidget(self._detail)
         splitter.setStretchFactor(0, 3)
@@ -111,6 +120,7 @@ class ClassicLayout(MainLayout):
         body = QWidget()
         row = QHBoxLayout(body)
         row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
         row.addWidget(self._nav)
         row.addWidget(splitter, 1)
 
@@ -128,12 +138,14 @@ class ClassicLayout(MainLayout):
 
     # Zähler/Beschriftungen
     def _update_all_calls_tab_label(self, count: int) -> None:
-        label = f"Anrufliste ({count} neu verpasst)" if count else "Anrufliste"
-        self._nav.item(0).setText(label)
+        self._nav.set_badge(0, count)
 
     def _update_voicemail_tab_label(self, count: int) -> None:
-        label = f"Anrufbeantworter ({count} neu)" if count else "Anrufbeantworter"
-        self._nav.item(1).setText(label)
+        self._nav.set_badge(1, count)
+
+    def _update_stored_entries(self) -> None:
+        info = count_contents(self._connection)
+        self._nav.set_stored_entries(info.calls + info.voicemails)
 
     def _on_new_missed_calls_changed(self, count: int) -> None:
         self._update_all_calls_tab_label(count)
@@ -165,9 +177,11 @@ class ClassicLayout(MainLayout):
         self._phonebook_tab.reload()
         self._detail.reload()
         self._backup_panel.refresh()
+        self._update_stored_entries()
 
     def refresh_backup_info(self) -> None:
         self._backup_panel.refresh()
+        self._update_stored_entries()
 
     def show_section(self, index: int) -> None:
         if 0 <= index < self._nav.count():

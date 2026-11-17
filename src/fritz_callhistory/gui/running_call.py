@@ -11,7 +11,7 @@ from datetime import datetime
 
 from PySide6.QtCore import QTimer, Signal
 from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton
 
 from fritz_callhistory.gui.live_calls import LiveCallState
 from fritz_callhistory.sync.caller_directory import CallerDirectory, CallerIdentity
@@ -51,13 +51,32 @@ class RunningCallDisplay(QFrame):
         self.setObjectName("runningCall")
         # Aussehen kommt aus dem Theme (#runningCall, Eigenschaft "floating").
         self.setProperty("floating", floating)
+        self.live_dot = QLabel()
+        self.live_dot.setObjectName("liveDot")
+        self.live_dot.setFixedSize(9, 9)
+        self.headline_label = QLabel("Gespräch läuft")
+        self.headline_label.setObjectName("liveHeadline")
         self.label = QLabel()
         self.state_label = QLabel()
         self.duration_label = QLabel()
+        self.duration_label.setObjectName("liveTimer")
+        self.open_button = QPushButton("Verlauf öffnen")
+        self.open_button.setProperty("size", "small")
+        self.open_button.clicked.connect(self._request_person)
         row = QHBoxLayout(self)
+        row.setContentsMargins(14, 8, 14, 8)
+        row.setSpacing(12)
+        row.addWidget(self.live_dot)
+        row.addWidget(self.headline_label)
         row.addWidget(self.label, 1)
         row.addWidget(self.state_label)
         row.addWidget(self.duration_label)
+        row.addWidget(self.open_button)
+        if floating:
+            # Die schwebende Karte ("Personen") hat ihr eigenes Aussehen (Ticket #62).
+            self.live_dot.hide()
+            self.headline_label.hide()
+            self.open_button.hide()
         self._timer = QTimer(self)
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self._refresh)
@@ -124,8 +143,11 @@ class RunningCallDisplay(QFrame):
         elapsed = int((self._now_provider() - call.started).total_seconds())
         self.duration_label.setText(format_duration(elapsed))
 
-    def mousePressEvent(self, event: QMouseEvent) -> None:
+    def _request_person(self) -> None:
         call = self._current()
         if call is not None:
             self.person_requested.emit(person_key_of(call.identity))
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        self._request_person()
         super().mousePressEvent(event)
