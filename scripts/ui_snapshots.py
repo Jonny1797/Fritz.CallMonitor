@@ -140,7 +140,7 @@ def snapshot(out: Path, layout: str, size: tuple[int, int], suffix: str = "") ->
             window._layout.show_section(index)
             if name == "vm":
                 # Nachricht wählen: der Detailbereich zeigt Player und Verlauf.
-                window._layout._voicemail_view._table.selectRow(0)
+                window._layout._voicemail_view._list.setCurrentRow(0)
             QApplication.processEvents()
             window.grab().save(str(out / f"app_{layout}_{name}{suffix}.png"))
     window.close()

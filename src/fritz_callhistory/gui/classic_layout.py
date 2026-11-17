@@ -56,7 +56,7 @@ class ClassicLayout(MainLayout):
         self._calls_tab.live_call_ended.connect(self.live_call_ended)
         self._calls_tab.call_requested.connect(self.call_requested)
 
-        self._voicemail_view = VoicemailView(connection, background_tasks, gateway)
+        self._voicemail_view = VoicemailView(connection)
         self._voicemail_view.call_requested.connect(self.call_requested)
         self._voicemail_view.new_voicemail_count_changed.connect(
             self._on_new_voicemail_count_changed
@@ -88,6 +88,9 @@ class ClassicLayout(MainLayout):
         self._calls_tab.all_calls_view.call_selected.connect(self._detail.show_call)
         self._calls_tab.person_selected.connect(self._detail.show_person)
         self._voicemail_view.message_selected.connect(self._detail.show_voicemail)
+        self._voicemail_view.message_activated.connect(
+            lambda _message: self._detail.voicemail_panel.play()
+        )
         self._phonebook_tab.contact_selected.connect(
             lambda contact_id: self._detail.show_person(f"c{contact_id}")
         )

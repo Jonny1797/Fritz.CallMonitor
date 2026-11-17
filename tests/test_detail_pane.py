@@ -83,7 +83,7 @@ def test_selecting_voicemail_shows_voicemail_panel(qtbot, connection):
     window.show()
     window._layout.show_section(1)
 
-    window._layout._voicemail_view._table.selectRow(0)
+    window._layout._voicemail_view._list.setCurrentRow(0)
 
     detail = _detail(window)
     panel = detail.voicemail_panel

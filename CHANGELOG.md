@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The "Anrufbeantworter" section of "Drei Spalten" now uses the same rows and filter bar as the call
+  list (without the call type switch and grouping): amber voicemail icon, unseen dot for new
+  messages, name, number with number type or "nicht im Telefonbuch", time and duration. The
+  "Abspielen / Anrufen / Gelesen / Löschen" button row and the player bar are gone; selecting a row
+  shows the player, the note and "Auf der Fritz!Box löschen" in the detail pane (double-click starts
+  playback, "Anrufen" is in the person header). Playing still marks the message as read on the box
+  and never deletes it; deleting still asks first.
 - "Nach Person gruppieren" in "Drei Spalten" now shows one row per Person instead of the old pair
   of contacts and calls tables: avatar with initials, name (bold if the Person has unseen calls),
   "n Einträge · zuletzt <time>", small per-call-type counts with coloured icons and an unseen
