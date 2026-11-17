@@ -31,6 +31,7 @@ from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.gui.backup_panel import BackupPanel
 from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
 from fritz_callhistory.gui.main_layout import MainLayout
+from fritz_callhistory.gui.window_chrome import ChromeBar
 from fritz_callhistory.gui.models import install_debounced_search
 from fritz_callhistory.gui.person_list import (
     ROW_ROLE,
@@ -240,12 +241,8 @@ class PeopleLayout(MainLayout):
         self.backup_button.setProperty("variant", "ghost")
         self.backup_button.setProperty("size", "small")
         self.backup_button.clicked.connect(self._backup_dialog.show)
-        status_strip = QFrame()
-        status_strip.setObjectName("statusStrip")
-        status = QHBoxLayout(status_strip)
-        status.setContentsMargins(14, 4, 14, 4)
-        status.addStretch(1)
-        status.addWidget(self.backup_button)
+        self.chrome = ChromeBar(header=False)
+        self.chrome.add_trailing_widget(self.backup_button)
 
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
@@ -256,7 +253,7 @@ class PeopleLayout(MainLayout):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addLayout(body, 1)
-        layout.addWidget(status_strip)
+        layout.addWidget(self.chrome)
 
         # Schwebende Karte unten rechts, solange ein Anruf läuft.
         self._running_call = RunningCallDisplay(connection, floating=True)
@@ -535,6 +532,9 @@ class PeopleLayout(MainLayout):
     @property
     def can_import_from_box(self) -> bool:
         return self._phonebook_tab.can_import_from_box
+
+    def refresh_import_from_box_enabled(self) -> None:
+        self._backup_panel.set_import_from_box_enabled(self._phonebook_tab.can_import_from_box)
 
     def import_from_file(self) -> None:
         self._phonebook_tab.import_from_file()

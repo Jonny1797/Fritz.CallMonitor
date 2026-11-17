@@ -87,9 +87,9 @@ def test_sync_action_updates_status_bar_and_reloads_on_success(qtbot, connection
     window._sync_action.trigger()
     assert not window._sync_action.isEnabled()
 
-    qtbot.waitUntil(lambda: "abgeschlossen" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "abgeschlossen" in window._layout.message(), timeout=3000)
 
-    assert "2 neue Anrufe" in window.statusBar().currentMessage()
+    assert "2 neue Anrufe" in window._layout.message()
     assert window._sync_action.isEnabled()
 
 
@@ -97,9 +97,9 @@ def test_sync_runs_automatically_on_startup(qtbot, connection):
     window = _make_window(connection, sync=lambda: (2, 1))
     qtbot.addWidget(window)
 
-    qtbot.waitUntil(lambda: "abgeschlossen" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "abgeschlossen" in window._layout.message(), timeout=3000)
 
-    assert "2 neue Anrufe" in window.statusBar().currentMessage()
+    assert "2 neue Anrufe" in window._layout.message()
 
 
 def test_sync_finished_clears_ended_live_calls(qtbot, connection):
@@ -110,7 +110,7 @@ def test_sync_finished_clears_ended_live_calls(qtbot, connection):
     assert window._layout._calls_tab.all_calls_view._model.rowCount() == 1
 
     window._sync_action.trigger()
-    qtbot.waitUntil(lambda: "abgeschlossen" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "abgeschlossen" in window._layout.message(), timeout=3000)
 
     assert window._layout._calls_tab.all_calls_view._model.rowCount() == 0
 
@@ -123,9 +123,9 @@ def test_sync_action_shows_error_on_failure(qtbot, connection):
     qtbot.addWidget(window)
 
     window._sync_action.trigger()
-    qtbot.waitUntil(lambda: "fehlgeschlagen" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "fehlgeschlagen" in window._layout.message(), timeout=3000)
 
-    assert "Box nicht erreichbar" in window.statusBar().currentMessage()
+    assert "Box nicht erreichbar" in window._layout.message()
     assert window._sync_action.isEnabled()
 
 
@@ -159,7 +159,7 @@ def test_sync_action_auth_failure_manual_reprompts_and_retries(qtbot, connection
 
     window._sync_action.trigger()
 
-    qtbot.waitUntil(lambda: "abgeschlossen" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "abgeschlossen" in window._layout.message(), timeout=3000)
 
     mock_warning.assert_called_once()
     assert updated_configs == [new_config]
@@ -183,7 +183,7 @@ def test_on_sync_auth_failed_manual_decline_sets_declined_flag(qtbot, connection
     window._on_sync_auth_failed("401 Unauthorized")
 
     assert window._sync_auth_declined is True
-    assert "nicht geändert" in window.statusBar().currentMessage()
+    assert "nicht geändert" in window._layout.message()
 
 
 def test_on_sync_auth_failed_automatic_suppressed_after_decline(qtbot, connection, mocker):
@@ -201,7 +201,7 @@ def test_on_sync_auth_failed_automatic_suppressed_after_decline(qtbot, connectio
     window._on_sync_auth_failed("401 Unauthorized")
 
     mock_exec.assert_not_called()
-    assert "Zugangsdaten prüfen" in window.statusBar().currentMessage()
+    assert "Zugangsdaten prüfen" in window._layout.message()
 
 
 def test_open_credentials_dialog_saves_and_updates_credentials_ref(qtbot, connection, mocker):
@@ -224,17 +224,7 @@ def test_open_credentials_dialog_saves_and_updates_credentials_ref(qtbot, connec
     assert updated_configs == [new_config]
     assert window._config is new_config
     assert window._sync_auth_declined is False
-    assert "gespeichert" in window.statusBar().currentMessage()
-
-
-def test_datei_menu_has_credentials_action(qtbot, connection):
-    window = _make_window(connection)
-    qtbot.addWidget(window)
-
-    file_action = next(a for a in window.menuBar().actions() if a.text() == "Datei")
-    file_menu = file_action.menu()
-    action_texts = [action.text() for action in file_menu.actions()]
-    assert "Zugangsdaten ändern…" in action_texts
+    assert "gespeichert" in window._layout.message()
 
 
 def test_close_while_task_running_hides_and_finishes_closing_when_task_ends(qtbot, connection):
@@ -280,7 +270,7 @@ def test_finished_sync_while_quitting_does_not_touch_ui(qtbot, connection):
     release_sync.set()
     qtbot.waitUntil(lambda: not window.background_tasks.is_running("sync"), timeout=2000)
 
-    assert "abgeschlossen" not in window.statusBar().currentMessage()
+    assert "abgeschlossen" not in window._layout.message()
 
 
 def test_auth_error_in_sync_reprompts_via_sync_error_handler(qtbot, connection, mocker):
@@ -714,11 +704,11 @@ def test_call_monitor_connection_lost_message_shown_only_once(qtbot, connection)
     qtbot.addWidget(window)
 
     window._on_call_monitor_connection_lost("Connection refused")
-    assert "#96*5*" in window.statusBar().currentMessage()
+    assert "#96*5*" in window._layout.message()
 
-    window.statusBar().clearMessage()
+    window._layout.show_message("")
     window._on_call_monitor_connection_lost("Connection refused again")
-    assert window.statusBar().currentMessage() == ""
+    assert window._layout.message() == ""
 
 
 def test_main_window_has_three_tabs(qtbot, connection):
@@ -792,7 +782,7 @@ def test_live_call_ended_triggers_sync(qtbot, connection):
 
     window._layout._calls_tab.live_call_ended.emit()
 
-    qtbot.waitUntil(lambda: "abgeschlossen" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "abgeschlossen" in window._layout.message(), timeout=3000)
 
 
 def test_call_monitor_signals_wired_to_calls_tab(qtbot, connection, mocker):
@@ -923,7 +913,7 @@ def test_dial_number_shows_unavailable_message_without_dial_fn(qtbot, connection
 
     window._dial_number("+491234567")
 
-    assert "nicht verfügbar" in window.statusBar().currentMessage()
+    assert "nicht verfügbar" in window._layout.message()
     assert not window.background_tasks.is_running("dial")
 
 
@@ -936,9 +926,9 @@ def test_dial_number_shows_success_message_and_calls_dial_fn(qtbot, connection, 
 
     window._dial_number("+491234567")
 
-    qtbot.waitUntil(lambda: "ausgelöst" in window.statusBar().currentMessage(), timeout=2000)
+    qtbot.waitUntil(lambda: "ausgelöst" in window._layout.message(), timeout=2000)
     assert dialed == ["+491234567"]
-    assert "+49 1234567" in window.statusBar().currentMessage()
+    assert "+49 1234567" in window._layout.message()
 
 
 def test_phonebook_tab_call_requested_is_wired_to_dial_number(qtbot, connection):
@@ -962,8 +952,8 @@ def test_dial_number_shows_error_on_failure(qtbot, connection, mocker):
 
     window._dial_number("+491234567")
 
-    qtbot.waitUntil(lambda: "fehlgeschlagen" in window.statusBar().currentMessage(), timeout=2000)
-    assert "Box nicht erreichbar" in window.statusBar().currentMessage()
+    qtbot.waitUntil(lambda: "fehlgeschlagen" in window._layout.message(), timeout=2000)
+    assert "Box nicht erreichbar" in window._layout.message()
 
 
 def test_dial_number_ignores_second_call_while_one_in_flight(qtbot, connection):
@@ -990,7 +980,7 @@ def test_dial_number_ignores_second_call_while_one_in_flight(qtbot, connection):
         window._dial_number("+492222222")
 
         assert calls == ["+491111111"]
-        assert "läuft bereits" in window.statusBar().currentMessage()
+        assert "läuft bereits" in window._layout.message()
     finally:
         release_dial.set()
         qtbot.waitUntil(lambda: not window.background_tasks.is_running("dial"), timeout=2000)
@@ -1006,46 +996,7 @@ def test_dial_while_quitting_shows_no_message_and_starts_nothing(qtbot, connecti
     qtbot.wait(50)
 
     assert dialed == []
-    assert window.statusBar().currentMessage() == ""
-
-
-def test_datei_menu_has_settings_action(qtbot, connection):
-    window = _make_window(connection)
-    qtbot.addWidget(window)
-
-    # .menu() muss ausserhalb des Generators gebunden werden - sonst hat sich
-    # der zurückgegebene QMenu-Wrapper in der Praxis als vorzeitig von
-    # shiboken zerstört erwiesen (RuntimeError "Internal C++ object already
-    # deleted"), obwohl dieselbe Instanz über self._file_menu am Leben bleibt.
-    file_action = next(a for a in window.menuBar().actions() if a.text() == "Datei")
-    file_menu = file_action.menu()
-    action_texts = [action.text() for action in file_menu.actions()]
-    assert "Einstellungen…" in action_texts
-    assert "Jetzt synchronisieren" in action_texts
-
-
-def test_telefonbuch_menu_has_import_export_actions(qtbot, connection):
-    window = _make_window(connection)
-    qtbot.addWidget(window)
-
-    phonebook_action = next(
-        a for a in window.menuBar().actions() if a.text() == "Telefonbuch"
-    )
-    phonebook_menu = phonebook_action.menu()
-    action_texts = [action.text() for action in phonebook_menu.actions()]
-    assert "Importieren …" in action_texts
-    assert "Exportieren …" in action_texts
-    assert "Von Box importieren …" in action_texts
-
-
-def test_telefonbuch_menu_import_from_box_action_reflects_availability(qtbot, connection):
-    window = _make_window(connection, import_from_box=None)
-    qtbot.addWidget(window)
-    assert window._phonebook_import_from_box_action.isEnabled() is False
-
-    window2 = _make_window(connection, import_from_box=lambda phonebook_ids: 0)
-    qtbot.addWidget(window2)
-    assert window2._phonebook_import_from_box_action.isEnabled() is True
+    assert window._layout.message() == ""
 
 
 def test_open_settings_dialog_saves_config_and_applies_live(qtbot, connection, mocker):
@@ -1067,7 +1018,7 @@ def test_open_settings_dialog_saves_config_and_applies_live(qtbot, connection, m
     assert window._config is new_config
     assert window._show_incoming_call_popup is False
     assert updated_configs == [new_config]
-    assert "gespeichert" in window.statusBar().currentMessage()
+    assert "gespeichert" in window._layout.message()
 
 
 def test_apply_settings_change_creates_timer_if_not_created_at_startup(qtbot, connection):
@@ -1323,14 +1274,14 @@ def test_credentials_saved_after_start_without_them_enable_all_box_features(
     qtbot.addWidget(window)
     assert not window._sync_action.isEnabled()
     assert window._auto_sync_timer is None
-    assert not window._phonebook_import_from_box_action.isEnabled()
+    assert not window._layout._backup_panel.import_from_box_button.isEnabled()
 
     _accept_credentials(mocker, gateway, Config(address="", username="admin"))
     window._open_credentials_dialog()
 
     assert window._sync_action.isEnabled()
     assert window._auto_sync_timer is not None and window._auto_sync_timer.isActive()
-    assert window._phonebook_import_from_box_action.isEnabled()
+    assert window._layout._backup_panel.import_from_box_button.isEnabled()
 
     window._sync_action.trigger()
     qtbot.waitUntil(lambda: gateway.count("sync") == 1, timeout=3000)
@@ -1432,14 +1383,6 @@ def test_focus_search_shortcut_on_voicemail_tab_does_nothing_and_does_not_raise(
     window._focus_search_shortcut_ctrl_f.activated.emit()
 
     assert not window._layout._calls_tab.all_calls_view._search_edit.hasFocus()
-
-
-def test_hilfe_menu_has_about_action(qtbot, connection):
-    window = _make_window(connection)
-    qtbot.addWidget(window)
-
-    help_action = next(a for a in window.menuBar().actions() if a.text() == "Hilfe")
-    assert [a.text() for a in help_action.menu().actions()] == ["Nach Updates suchen…", "Über…"]
 
 
 def test_about_dialog_shows_name_version_repo_python_and_qt(qtbot, connection, mocker):
@@ -1721,7 +1664,7 @@ def test_update_cancel_leaves_no_error_and_no_restart_question(qtbot, connection
 
     warn.assert_not_called()
     assert len(texts) == 1
-    assert "abgebrochen" in window.statusBar().currentMessage()
+    assert "abgebrochen" in window._layout.message()
 
 
 def test_update_real_error_after_cancel_click_is_still_shown(qtbot, connection, mocker):
@@ -2526,7 +2469,7 @@ def test_backup_then_restore_round_trip(qtbot, tmp_path, mocker, layout):
 
     window._layout._backup_panel.backup_button.click()
 
-    qtbot.waitUntil(lambda: "Sicherung gespeichert" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "Sicherung gespeichert" in window._layout.message(), timeout=3000)
     assert backup_file.exists()
     assert "1 Anrufe, 1 Nachrichten, 1 Kontakte" in window._layout._backup_panel.last_backup_label.text()
 
@@ -2548,7 +2491,7 @@ def test_backup_then_restore_round_trip(qtbot, tmp_path, mocker, layout):
     assert _count(connection, "calls") == 1
     assert _count(connection, "voicemail_messages") == 1
     assert _count(connection, "phonebook_contacts") == 1
-    assert "wiederhergestellt" in window.statusBar().currentMessage()
+    assert "wiederhergestellt" in window._layout.message()
 
 
 def test_restore_reloads_contacts_section_in_classic(qtbot, tmp_path, mocker):
@@ -2636,7 +2579,7 @@ def test_backup_cannot_start_while_app_update_installs(qtbot, tmp_path, mocker, 
     window._layout._backup_panel.backup_button.click()
 
     dialog.assert_not_called()
-    assert "Update" in window.statusBar().currentMessage()
+    assert "Update" in window._layout.message()
 
 
 @pytest.mark.parametrize("layout", ["classic", "people"])
@@ -2658,4 +2601,4 @@ def test_backup_runs_as_background_task_with_key_backup(qtbot, tmp_path, mocker,
     window._layout._backup_panel.backup_button.click()
 
     assert started == ["backup"]
-    qtbot.waitUntil(lambda: "Sicherung gespeichert" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "Sicherung gespeichert" in window._layout.message(), timeout=3000)

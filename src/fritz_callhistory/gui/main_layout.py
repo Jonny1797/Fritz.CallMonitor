@@ -6,10 +6,14 @@ eine Anordnung (noch) nicht unterstützt, dürfen leer bleiben."""
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from PySide6.QtCore import Signal
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QWidget
+
+from fritz_callhistory.gui.window_chrome import ChromeBar
 
 
 class MainLayout(QWidget):
@@ -27,6 +31,37 @@ class MainLayout(QWidget):
 
     # Anzahl Bereiche für Ctrl+1…n
     section_count = 0
+
+    # Kopf- bzw. Statusleiste (Verbindung, Stand, Aktualisieren, Menü); setzt die Anordnung.
+    chrome: ChromeBar | None = None
+
+    def bind_window_actions(self, sync_action: QAction, menu_actions: list[QAction]) -> None:
+        """Platziert Schaltflächen für Aktionen, die dem Hauptfenster gehören."""
+        if self.chrome is not None:
+            self.chrome.bind_actions(sync_action, menu_actions)
+
+    def set_connection_state(self, state: str) -> None:
+        if self.chrome is not None:
+            self.chrome.set_connection(state)
+
+    def set_last_sync(self, when: datetime | None) -> None:
+        if self.chrome is not None:
+            self.chrome.set_last_sync(when)
+
+    def set_syncing(self, syncing: bool) -> None:
+        if self.chrome is not None:
+            self.chrome.set_syncing(syncing)
+
+    def show_message(self, text: str, timeout_ms: int = 0) -> None:
+        """Kurze Meldung in Kopf- bzw. Statusleiste (0 = bleibt bis zur nächsten Meldung)."""
+        if self.chrome is not None:
+            self.chrome.show_message(text, timeout_ms)
+
+    def message(self) -> str:
+        return self.chrome.message() if self.chrome is not None else ""
+
+    def refresh_import_from_box_enabled(self) -> None:
+        """Gleicht "Von Box importieren" mit Zugangsdaten und Telefonbuch-IDs ab."""
 
     def show_section(self, index: int) -> None:
         pass
