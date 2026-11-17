@@ -49,6 +49,7 @@ from fritz_callhistory.gui.people_layout import PeopleLayout
 from fritz_callhistory.gui.incoming_call_popup import IncomingCallPopup
 from fritz_callhistory.gui.phonebook_picker_dialog import PhonebookPickerDialog
 from fritz_callhistory.gui.settings_dialog import SettingsDialog
+from fritz_callhistory.gui.window_chrome import CONNECTION_ERROR, CONNECTION_OK, CONNECTION_UNKNOWN
 from fritz_callhistory.sync import backup
 from fritz_callhistory.sync.box_gateway import BoxGateway
 from fritz_callhistory.sync.caller_directory import CallerDirectory
@@ -109,14 +110,16 @@ class MainWindow(QMainWindow):
         central.setLayout(self._central_box)
         self._central_box.addWidget(self._layout)
         self.setCentralWidget(central)
-        self.statusBar()
+
+        # Zustand von Kopf-/Statusleiste; wird bei einem Wechsel der Anordnung neu gesetzt.
+        self._connection_state = CONNECTION_UNKNOWN
+        self._last_sync: datetime | None = None
 
         # Als self._xxx gehalten statt als lokale Variable: ohne eine
-        # bleibende Python-Referenz hat sich das QMenu/QAction-Objekt in der
-        # Praxis als vorzeitig von shiboken zerstört erwiesen (RuntimeError
-        # "Internal C++ object already deleted"), obwohl es über die Qt-
-        # Elternschaft (menuBar()) eigentlich am Leben gehalten werden sollte.
-        self._sync_action = QAction("Jetzt synchronisieren", self)
+        # bleibende Python-Referenz hat sich das QAction-Objekt in der Praxis
+        # als vorzeitig von shiboken zerstört erwiesen (RuntimeError
+        # "Internal C++ object already deleted").
+        self._sync_action = QAction("Aktualisieren", self)
         self._sync_action.setShortcut(QKeySequence("F5"))
         self._sync_action.triggered.connect(lambda: self._trigger_sync(user_initiated=True))
         self._sync_action.setEnabled(gateway.has_credentials)
@@ -125,36 +128,21 @@ class MainWindow(QMainWindow):
         self._settings_action.triggered.connect(self._open_settings_dialog)
         self._credentials_action = QAction("Zugangsdaten ändern…", self)
         self._credentials_action.triggered.connect(self._open_credentials_dialog)
-        self._file_menu = self.menuBar().addMenu("Datei")
-        self._file_menu.addAction(self._sync_action)
-        self._file_menu.addSeparator()
-        self._file_menu.addAction(self._settings_action)
-        self._file_menu.addAction(self._credentials_action)
-
-        self._phonebook_import_action = QAction("Importieren …", self)
-        self._phonebook_import_action.triggered.connect(lambda: self._layout.import_from_file())
-        self._phonebook_export_action = QAction("Exportieren …", self)
-        self._phonebook_export_action.triggered.connect(lambda: self._layout.export_to_file())
-        self._phonebook_import_from_box_action = QAction("Von Box importieren …", self)
-        self._phonebook_import_from_box_action.triggered.connect(
-            self._open_phonebook_import_dialog
-        )
-        self._phonebook_import_from_box_action.setEnabled(self._layout.can_import_from_box)
-
-        self._phonebook_menu = self.menuBar().addMenu("Telefonbuch")
-        self._phonebook_menu.addAction(self._phonebook_import_action)
-        self._phonebook_menu.addAction(self._phonebook_export_action)
-        self._phonebook_menu.addSeparator()
-        self._phonebook_menu.addAction(self._phonebook_import_from_box_action)
+        # Ohne Menüleiste muss das Fenster das F5-Kürzel selbst halten.
+        self.addAction(self._sync_action)
 
         self._about_action = QAction("Über…", self)
         self._about_action.triggered.connect(lambda: show_about_dialog(self))
         self._check_update_action = QAction("Nach Updates suchen…", self)
         self._check_update_action.setEnabled(app_updater is not None)
         self._check_update_action.triggered.connect(self._check_for_updates)
-        self._help_menu = self.menuBar().addMenu("Hilfe")
-        self._help_menu.addAction(self._check_update_action)
-        self._help_menu.addAction(self._about_action)
+        self._menu_actions = [
+            self._settings_action,
+            self._credentials_action,
+            self._check_update_action,
+            self._about_action,
+        ]
+        self._attach_chrome(self._layout)
 
         # Zwei Shortcuts für dieselbe Aktion: "/" ist die vertraute Konvention
         # (GitHub, Slack, ...), landet aber auf einer deutschen Tastatur auf
@@ -336,11 +324,27 @@ class MainWindow(QMainWindow):
         if popup is not None:
             popup.close()
 
+    def _show_status(self, text: str, timeout_ms: int = 0) -> None:
+        """Kurze Meldung in Kopf- bzw. Statusleiste der aktuellen Anordnung."""
+        self._layout.show_message(text, timeout_ms)
+
+    def _attach_chrome(self, layout: MainLayout) -> None:
+        """Bindet Aktionen an die Leiste der Anordnung und setzt ihren Zustand."""
+        layout.bind_window_actions(self._sync_action, self._menu_actions)
+        layout.set_connection_state(self._connection_state)
+        layout.set_last_sync(self._last_sync)
+        layout.set_syncing(self.background_tasks.is_running("sync"))
+
+    def _set_connection_state(self, state: str) -> None:
+        self._connection_state = state
+        self._layout.set_connection_state(state)
+
     def _on_call_monitor_connection_lost(self, message: str) -> None:
+        self._set_connection_state(CONNECTION_ERROR)
         if self._call_monitor_connection_lost_shown:
             return
         self._call_monitor_connection_lost_shown = True
-        self.statusBar().showMessage(
+        self._show_status(
             "CallMonitor nicht erreichbar - ist der Wählcode #96*5* auf der Box aktiviert? "
             "(Verbindung wird automatisch weiter versucht.)",
             10000,
@@ -358,12 +362,12 @@ class MainWindow(QMainWindow):
         # eingeleitet hat) nicht mehr erwartet.
         if self.background_tasks.is_quitting or not self._gateway.has_credentials:
             if not self.background_tasks.is_quitting:
-                self.statusBar().showMessage(
+                self._show_status(
                     "Anrufen nicht verfügbar (keine Zugangsdaten hinterlegt)", 5000
                 )
             return
         if self.background_tasks.is_running("dial"):
-            self.statusBar().showMessage("Es läuft bereits ein Anruf-Versuch …", 5000)
+            self._show_status("Es läuft bereits ein Anruf-Versuch …", 5000)
             return
         started = self.background_tasks.start(
             lambda: self._gateway.dial(number),
@@ -373,7 +377,7 @@ class MainWindow(QMainWindow):
             key="dial",
         )
         if started:
-            self.statusBar().showMessage(f"Rufe {format_number_display(number)} an …")
+            self._show_status(f"Rufe {format_number_display(number)} an …")
 
     def _refresh_credentials_state(self) -> None:
         """Gleicht den eigenen Zustand mit dem Gateway ab (nach Zugangsdaten- oder
@@ -382,7 +386,7 @@ class MainWindow(QMainWindow):
         self._sync_action.setEnabled(
             has_credentials and not self.background_tasks.is_running("sync")
         )
-        self._phonebook_import_from_box_action.setEnabled(self._layout.can_import_from_box)
+        self._layout.refresh_import_from_box_enabled()
         interval = self._config.sync_interval_minutes
         if has_credentials and interval:
             if self._auto_sync_timer is None:
@@ -409,22 +413,21 @@ class MainWindow(QMainWindow):
         layout.backup_requested.connect(self._start_backup)
         layout.restore_requested.connect(self._start_restore)
         layout.box_import_requested.connect(self._open_phonebook_import_dialog)
-        layout.import_from_box_availability_changed.connect(self._on_import_from_box_availability)
         return layout
-
-    def _on_import_from_box_availability(self, available: bool) -> None:
-        self._phonebook_import_from_box_action.setEnabled(available)
 
     def _switch_layout(self, name: str) -> None:
         """Tauscht die Anordnung sofort; Hintergrundaufgaben gehören dem Fenster und laufen weiter."""
         old = self._layout
+        message = old.message()
         new = self._build_layout(name)
         new.set_filter_state(old.filter_state())
         self._central_box.replaceWidget(old, new)
         self._layout = new
         old.hide()
         old.deleteLater()
-        self._phonebook_import_from_box_action.setEnabled(new.can_import_from_box)
+        self._attach_chrome(new)
+        if message:
+            new.show_message(message, 5000)
 
     def _apply_settings_change(self, new_config: Config) -> None:
         """Wendet eine gerade im Einstellungsdialog gespeicherte Config sofort an:
@@ -460,7 +463,7 @@ class MainWindow(QMainWindow):
         try:
             if dialog.exec() == QDialog.DialogCode.Accepted:
                 self._apply_settings_change(dialog.save(self._config))
-                self.statusBar().showMessage("Einstellungen gespeichert.", 5000)
+                self._show_status("Einstellungen gespeichert.", 5000)
         finally:
             # Löschen statt nur verstecken: sonst sammelt sich je Öffnen ein Dialog an,
             # und ein spätes Telefonbuchlisten-Ergebnis erreicht den geschlossenen Dialog.
@@ -494,10 +497,10 @@ class MainWindow(QMainWindow):
             dialog.deleteLater()  # siehe _open_settings_dialog()
 
     def _on_dial_succeeded(self, number: str) -> None:
-        self.statusBar().showMessage(f"Anruf ausgelöst: {format_number_display(number)}", 5000)
+        self._show_status(f"Anruf ausgelöst: {format_number_display(number)}", 5000)
 
     def _on_dial_failed(self, message: str) -> None:
-        self.statusBar().showMessage(f"Anruf fehlgeschlagen: {message}", 8000)
+        self._show_status(f"Anruf fehlgeschlagen: {message}", 8000)
 
     def _trigger_sync(self, user_initiated: bool = False) -> None:
         # Beim Beenden lehnt BackgroundTasks den Start ab (z.B. der per singleShot(0, ...)
@@ -514,7 +517,8 @@ class MainWindow(QMainWindow):
         )
         if started:
             self._sync_action.setEnabled(False)
-            self.statusBar().showMessage("Synchronisiere mit der Fritz!Box …")
+            self._layout.set_syncing(True)
+            self._show_status("Synchronisiere mit der Fritz!Box …")
 
     def _on_sync_error(self, exc: FritzBoxError) -> None:
         # Login-Fehler separat, damit gezielt zur erneuten Eingabe aufgefordert wird.
@@ -524,17 +528,23 @@ class MainWindow(QMainWindow):
             self._on_sync_failed(str(exc))
 
     def _on_sync_finished(self, inserted: int, updated: int) -> None:
+        self._layout.set_syncing(False)
+        self._last_sync = datetime.now()
+        self._layout.set_last_sync(self._last_sync)
+        self._set_connection_state(CONNECTION_OK)
         self._refresh_credentials_state()
         self._sync_auth_declined = False
-        self.statusBar().showMessage(
+        self._show_status(
             f"Sync abgeschlossen: {inserted} neue Anrufe, {updated} Kontakte aktualisiert", 5000
         )
         self._layout.clear_ended_live_calls()
         self._layout.reload()
 
     def _on_sync_failed(self, message: str) -> None:
+        self._layout.set_syncing(False)
+        self._set_connection_state(CONNECTION_ERROR)
         self._refresh_credentials_state()
-        self.statusBar().showMessage(f"Sync fehlgeschlagen: {message}", 8000)
+        self._show_status(f"Sync fehlgeschlagen: {message}", 8000)
 
     def _on_sync_auth_failed(self, message: str) -> None:
         # Nur bei einem manuell ausgelösten Sync (F5) oder wenn der Nutzer den
@@ -542,9 +552,11 @@ class MainWindow(QMainWindow):
         # hat, wird der Dialog erneut gezeigt - sonst würde der Auto-Sync-Timer
         # (alle sync_interval_minutes) den Dialog endlos erneut aufpoppen,
         # solange die Zugangsdaten falsch bleiben.
+        self._layout.set_syncing(False)
+        self._set_connection_state(CONNECTION_ERROR)
         self._refresh_credentials_state()
         if not self._last_sync_user_initiated and self._sync_auth_declined:
-            self.statusBar().showMessage(
+            self._show_status(
                 f"Sync fehlgeschlagen: Zugangsdaten prüfen ({message})", 8000
             )
             return
@@ -560,12 +572,12 @@ class MainWindow(QMainWindow):
             self._trigger_sync(user_initiated=True)
         else:
             self._sync_auth_declined = True
-            self.statusBar().showMessage("Sync fehlgeschlagen: Zugangsdaten nicht geändert", 8000)
+            self._show_status("Sync fehlgeschlagen: Zugangsdaten nicht geändert", 8000)
 
     def _open_credentials_dialog(self) -> None:
         if self._show_credentials_dialog():
             self._sync_auth_declined = False
-            self.statusBar().showMessage("Zugangsdaten gespeichert.", 5000)
+            self._show_status("Zugangsdaten gespeichert.", 5000)
 
     def _check_for_updates(self) -> None:
         """Hilfe → Nach Updates suchen…: einzige Stelle, die eine Anfrage an GitHub auslöst."""
@@ -615,7 +627,7 @@ class MainWindow(QMainWindow):
         def on_error(error: AppError) -> None:
             finish()
             if isinstance(error, UpdateCancelled):
-                self.statusBar().showMessage("Update abgebrochen.", 5000)
+                self._show_status("Update abgebrochen.", 5000)
             else:
                 update_dialogs.show_error(self, error.user_message)
 
@@ -663,16 +675,16 @@ class MainWindow(QMainWindow):
         if self.background_tasks.is_quitting:
             return
         if self.background_tasks.is_running("app-update-install"):
-            self.statusBar().showMessage(
+            self._show_status(
                 "Sicherung nicht möglich, solange ein Update installiert wird.", 5000
             )
             return
         if self.background_tasks.is_running("backup"):
-            self.statusBar().showMessage("Es läuft bereits eine Sicherung …", 5000)
+            self._show_status("Es läuft bereits eine Sicherung …", 5000)
             return
         database = backup.database_path(self._connection)
         if database is None:
-            self.statusBar().showMessage("Sicherung nicht möglich (keine Datenbankdatei).", 5000)
+            self._show_status("Sicherung nicht möglich (keine Datenbankdatei).", 5000)
             return
         path_str, _filter = QFileDialog.getSaveFileName(
             self,
@@ -687,11 +699,11 @@ class MainWindow(QMainWindow):
             lambda: backup.create_backup(database, destination),
             self,
             self._on_backup_finished,
-            lambda exc: self.statusBar().showMessage(str(exc), 8000),
+            lambda exc: self._show_status(str(exc), 8000),
             key="backup",
         )
         if started:
-            self.statusBar().showMessage("Sicherung läuft …")
+            self._show_status("Sicherung läuft …")
 
     def _on_backup_finished(self, info: backup.BackupInfo) -> None:
         state = SyncStateRepository(self._connection)
@@ -700,7 +712,7 @@ class MainWindow(QMainWindow):
         state.set(backup_panel.LAST_BACKUP_VOICEMAILS, str(info.voicemails))
         state.set(backup_panel.LAST_BACKUP_CONTACTS, str(info.contacts))
         self._layout.refresh_backup_info()
-        self.statusBar().showMessage(
+        self._show_status(
             f"Sicherung gespeichert: {info.calls} Anrufe, {info.voicemails} Nachrichten, "
             f"{info.contacts} Kontakte",
             8000,
@@ -710,7 +722,7 @@ class MainWindow(QMainWindow):
         if self.background_tasks.is_quitting:
             return
         if any(self.background_tasks.is_running(key) for key in ("sync", "backup")):
-            self.statusBar().showMessage(
+            self._show_status(
                 "Wiederherstellen nicht möglich, solange Sync oder Sicherung läuft.", 5000
             )
             return
@@ -743,4 +755,4 @@ class MainWindow(QMainWindow):
             return
         self._caller_directory.refresh_names()
         self._layout.reload()
-        self.statusBar().showMessage("Sicherung wiederhergestellt.", 8000)
+        self._show_status("Sicherung wiederhergestellt.", 8000)
