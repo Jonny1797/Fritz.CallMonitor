@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- "Nach Person gruppieren" in "Drei Spalten" now shows one row per Person instead of the old pair
+  of contacts and calls tables: avatar with initials, name (bold if the Person has unseen calls),
+  "n Einträge · zuletzt <time>", small per-call-type counts with coloured icons and an unseen
+  badge. A Person is a phonebook contact with all its numbers, otherwise a single caller; all
+  anonymous callers form one Person (the old per-number grouping, e.g. "Unbekannt", is gone).
+  The filter bar applies to the grouped rows too, and selecting a row opens the Person in the
+  detail pane and marks them seen.
 - The call list in "Drei Spalten" is now made of compact one-line rows (coloured call type icon,
   unseen dot, name in bold if unseen, number in monospace with number type or "<type> · nicht im
   Telefonbuch", time and duration) with a soft accent background for unseen and selected rows;

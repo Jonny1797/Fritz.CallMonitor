@@ -301,22 +301,22 @@ def test_selection_survives_a_reload(qtbot, connection):
     assert view._list.currentItem().data(ITEM_ROLE).id == selected
 
 
-def test_double_clicking_a_row_emits_contact_selected(qtbot, connection):
+def test_double_clicking_a_row_emits_person_selected(qtbot, connection):
     contact_id = ContactRepository(connection).upsert("+491234567")
     _insert_call(CallRepository(connection), contact_id=contact_id, call_date="2026-06-01T10:00:00")
     view = _view(qtbot, connection)
 
-    with qtbot.waitSignal(view.contact_selected, timeout=1000) as blocker:
+    with qtbot.waitSignal(view.person_selected, timeout=1000) as blocker:
         view._list.itemDoubleClicked.emit(view._list.item(0))
 
-    assert blocker.args == [contact_id]
+    assert blocker.args == ["n+491234567"]
 
 
 def test_single_click_does_not_navigate(qtbot, connection):
     _seed(connection, ("+491234567", "2026-06-01T10:00:00", 1))
     view = _view(qtbot, connection)
     spy = []
-    view.contact_selected.connect(spy.append)
+    view.person_selected.connect(spy.append)
 
     view._list.itemClicked.emit(view._list.item(0))
 
@@ -603,6 +603,6 @@ def test_anonymous_live_ring_shows_anonymous_row_and_opens_anonymous_history(qtb
     assert row.sub == "Klingelt …"
     [anonymous] = ContactRepository(connection).search("")
     assert anonymous.is_anonymous
-    with qtbot.waitSignal(view.contact_selected, timeout=1000) as blocker:
+    with qtbot.waitSignal(view.person_selected, timeout=1000) as blocker:
         view._list.itemDoubleClicked.emit(view._list.item(0))
-    assert blocker.args == [anonymous.id]
+    assert blocker.args == ["nanonymous"]
