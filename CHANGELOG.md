@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- "Drei Spalten" now looks like one piece: the navigation (with an icon per entry, round count
+  badges for new missed calls and new voicemails instead of "(2 neu verpasst)", the active entry
+  in the soft accent colour and "n Einträge lokal gespeichert" at the bottom), the list and the
+  detail pane share the window edges and are separated only by thin divider lines. The running
+  call appears as a light-green strip under the header bar with a live dot, "Gespräch läuft",
+  name, timer and a "Verlauf öffnen" button.
 - A person's history in "Personen" now looks like the design mockup: a shared person header
   (large avatar with initials, numbers prefixed with their type such as "Mobil", a "Telefonbuch"
   tag, accent "Anrufen" buttons, "Bearbeiten" and a trash icon), a strip "Gesamter Verlauf · n
