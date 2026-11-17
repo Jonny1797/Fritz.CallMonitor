@@ -7,10 +7,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QHBoxLayout,
-    QLabel,
     QListWidget,
     QSplitter,
     QVBoxLayout,
@@ -19,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
+from fritz_callhistory.gui.backup_panel import BackupPanel
 from fritz_callhistory.gui.calls_tab import CallsTab
 from fritz_callhistory.gui.detail_pane import DetailPane
 from fritz_callhistory.gui.main_layout import MainLayout
@@ -60,11 +59,18 @@ class ClassicLayout(MainLayout):
         self._phonebook_tab.import_from_box_availability_changed.connect(
             self.import_from_box_availability_changed
         )
+        self._phonebook_tab.import_from_box_availability_changed.connect(
+            self._backup_panel_import_availability
+        )
         self._calls_tab.number_double_clicked.connect(self._phonebook_tab.add_or_edit_number)
 
-        # Platzhalter bis zur Sicherung (eigenes Ticket)
-        self._backup_placeholder = QLabel("Sicherung & Import folgt.")
-        self._backup_placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._backup_panel = BackupPanel(connection)
+        self._backup_panel.backup_requested.connect(self.backup_requested)
+        self._backup_panel.restore_requested.connect(self.restore_requested)
+        self._backup_panel.import_from_box_requested.connect(self.box_import_requested)
+        self._backup_panel.import_from_file_requested.connect(self.import_from_file)
+        self._backup_panel.export_to_file_requested.connect(self.export_to_file)
+        self._backup_panel.set_import_from_box_enabled(self._phonebook_tab.can_import_from_box)
 
         self._detail = DetailPane(connection, background_tasks, gateway)
         self._detail.call_requested.connect(self.call_requested)
@@ -84,7 +90,7 @@ class ClassicLayout(MainLayout):
         self._stack.addWidget(self._calls_tab)
         self._stack.addWidget(self._voicemail_view)
         self._stack.addWidget(self._phonebook_tab)
-        self._stack.addWidget(self._backup_placeholder)
+        self._stack.addWidget(self._backup_panel)
         self._nav.currentRowChanged.connect(self._stack.setCurrentIndex)
         self._nav.setCurrentRow(0)
         # AllCallsView.__init__ (innerhalb CallsTab) hat _reload() bereits vor
@@ -139,6 +145,9 @@ class ClassicLayout(MainLayout):
         self._calls_tab.reload()
         self._running_call.refresh_names()
 
+    def _backup_panel_import_availability(self, available: bool) -> None:
+        self._backup_panel.set_import_from_box_enabled(available)
+
     # MainLayout
     def reload(self) -> None:
         self._calls_tab.reload_contacts()
@@ -146,6 +155,10 @@ class ClassicLayout(MainLayout):
         self._calls_tab.reload()
         self._voicemail_view.reload()
         self._detail.reload()
+        self._backup_panel.refresh()
+
+    def refresh_backup_info(self) -> None:
+        self._backup_panel.refresh()
 
     def show_section(self, index: int) -> None:
         if 0 <= index < self._nav.count():

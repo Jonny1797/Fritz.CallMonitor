@@ -1922,7 +1922,7 @@ def _people_window(qtbot, connection, **gateway_kwargs):
 
 
 def _buttons(widget, text):
-    return [b for b in widget.findChildren(QPushButton) if b.text() == text and not b.isHidden()]
+    return [b for b in widget.findChildren(QPushButton) if b.text() == text and b.isVisibleTo(widget)]
 
 
 def _store_call(connection, number, date, call_type=1):
@@ -2468,3 +2468,141 @@ def test_contact_changes_relabel_calls_list_in_classic(qtbot, connection, mocker
     model = window._layout._calls_tab.all_calls_view._table.model()
     texts = [str(model.index(0, c).data()) for c in range(model.columnCount())]
     assert any("Berta" in t for t in texts)
+
+
+# --- Sicherung & Import ---
+
+
+def _backup_window(qtbot, tmp_path, layout):
+    from fritz_callhistory.db.connection import connect
+
+    connection = connect(tmp_path / "live.sqlite3")
+    config = Config(address="", layout=layout)
+    window = MainWindow(connection, config, FakeGateway(config, has_credentials=False))
+    qtbot.addWidget(window)
+    return window, connection
+
+
+def _count(connection, table):
+    return connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_backup_then_restore_round_trip(qtbot, tmp_path, mocker, layout):
+    window, connection = _backup_window(qtbot, tmp_path, layout)
+    _store_call(connection, "+491761111111", "2026-06-01T10:00:00")
+    _store_voicemail(connection, "+491761111111", "2026-06-01T11:00:00")
+    LocalPhonebookRepository(connection).create(
+        display_name="Anna", notes=None,
+        numbers=[("+491761111111", "+491761111111", "mobile", True)],
+    )
+    backup_file = tmp_path / "sicherung.sqlite"
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QFileDialog.getSaveFileName",
+        return_value=(str(backup_file), ""),
+    )
+
+    window._layout._backup_panel.backup_button.click()
+
+    qtbot.waitUntil(lambda: "Sicherung gespeichert" in window.statusBar().currentMessage(), timeout=3000)
+    assert backup_file.exists()
+    assert "1 Anrufe, 1 Nachrichten, 1 Kontakte" in window._layout._backup_panel.last_backup_label.text()
+
+    # Danach ändert sich der Bestand; Wiederherstellen bringt den alten Stand zurück.
+    _store_call(connection, "+49301234567", "2026-06-02T10:00:00")
+    connection.execute("DELETE FROM voicemail_messages")
+    connection.commit()
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QFileDialog.getOpenFileName",
+        return_value=(str(backup_file), ""),
+    )
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QMessageBox.question",
+        return_value=QMessageBox.StandardButton.Yes,
+    )
+
+    window._layout._backup_panel.restore_button.click()
+
+    assert _count(connection, "calls") == 1
+    assert _count(connection, "voicemail_messages") == 1
+    assert _count(connection, "phonebook_contacts") == 1
+    assert "wiederhergestellt" in window.statusBar().currentMessage()
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_restore_refuses_non_backup_file_and_keeps_data(qtbot, tmp_path, mocker, layout):
+    window, connection = _backup_window(qtbot, tmp_path, layout)
+    _store_call(connection, "+491761111111", "2026-06-01T10:00:00")
+    junk = tmp_path / "kein-backup.sqlite"
+    junk.write_bytes(b"not sqlite at all" * 50)
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QFileDialog.getOpenFileName",
+        return_value=(str(junk), ""),
+    )
+    warning = mocker.patch("fritz_callhistory.gui.main_window.QMessageBox.warning")
+    question = mocker.patch("fritz_callhistory.gui.main_window.QMessageBox.question")
+
+    window._layout._backup_panel.restore_button.click()
+
+    assert warning.call_count == 1
+    assert "keine SQLite" in warning.call_args.args[2]
+    question.assert_not_called()
+    assert _count(connection, "calls") == 1
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_restore_declined_keeps_data(qtbot, tmp_path, mocker, layout):
+    window, connection = _backup_window(qtbot, tmp_path, layout)
+    other = tmp_path / "other.sqlite3"
+    from fritz_callhistory.db.connection import connect
+
+    connect(other).close()
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QFileDialog.getOpenFileName",
+        return_value=(str(other), ""),
+    )
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QMessageBox.question",
+        return_value=QMessageBox.StandardButton.No,
+    )
+    _store_call(connection, "+491761111111", "2026-06-01T10:00:00")
+
+    window._layout._backup_panel.restore_button.click()
+
+    assert _count(connection, "calls") == 1
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_backup_cannot_start_while_app_update_installs(qtbot, tmp_path, mocker, layout):
+    window, _connection = _backup_window(qtbot, tmp_path, layout)
+    mocker.patch.object(
+        window.background_tasks, "is_running", side_effect=lambda key: key == "app-update-install"
+    )
+    dialog = mocker.patch("fritz_callhistory.gui.main_window.QFileDialog.getSaveFileName")
+
+    window._layout._backup_panel.backup_button.click()
+
+    dialog.assert_not_called()
+    assert "Update" in window.statusBar().currentMessage()
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_backup_runs_as_background_task_with_key_backup(qtbot, tmp_path, mocker, layout):
+    window, _connection = _backup_window(qtbot, tmp_path, layout)
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QFileDialog.getSaveFileName",
+        return_value=(str(tmp_path / "b.sqlite"), ""),
+    )
+    started = []
+    original = window.background_tasks.start
+
+    def spy(*args, **kwargs):
+        started.append(kwargs.get("key"))
+        return original(*args, **kwargs)
+
+    mocker.patch.object(window.background_tasks, "start", side_effect=spy)
+
+    window._layout._backup_panel.backup_button.click()
+
+    assert started == ["backup"]
+    qtbot.waitUntil(lambda: "Sicherung gespeichert" in window.statusBar().currentMessage(), timeout=3000)

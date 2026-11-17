@@ -6,12 +6,15 @@ from __future__ import annotations
 import os
 import sqlite3
 import subprocess
+from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import QTimer, QUrl, Qt
 from PySide6.QtGui import QAction, QCloseEvent, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QFileDialog,
     QMainWindow,
     QMenu,
     QMessageBox,
@@ -23,7 +26,7 @@ from PySide6.QtWidgets import (
 
 from fritz_callhistory import config as config_module
 from fritz_callhistory.config import Config
-from fritz_callhistory.db.repository import ContactRepository
+from fritz_callhistory.db.repository import ContactRepository, SyncStateRepository
 from fritz_callhistory.fritz.exceptions import FritzBoxAuthError, FritzBoxError
 from fritz_callhistory.app_update import (
     AppUpdater,
@@ -37,6 +40,7 @@ from fritz_callhistory.gui import update_dialogs
 from fritz_callhistory.gui.about_dialog import show_about_dialog
 from fritz_callhistory.gui.background_tasks import BackgroundTasks, CancelHandle
 from fritz_callhistory.gui.classic_layout import ClassicLayout
+from fritz_callhistory.gui import backup_panel
 from fritz_callhistory.gui.callmonitor_worker import CallMonitorThread
 from fritz_callhistory.gui.credentials_dialog import CredentialsDialog
 from fritz_callhistory.gui.icon import app_icon
@@ -45,6 +49,7 @@ from fritz_callhistory.gui.people_layout import PeopleLayout
 from fritz_callhistory.gui.incoming_call_popup import IncomingCallPopup
 from fritz_callhistory.gui.phonebook_picker_dialog import PhonebookPickerDialog
 from fritz_callhistory.gui.settings_dialog import SettingsDialog
+from fritz_callhistory.sync import backup
 from fritz_callhistory.sync.box_gateway import BoxGateway
 from fritz_callhistory.sync.caller_directory import CallerDirectory
 from fritz_callhistory.sync.normalize import format_number_display
@@ -400,6 +405,9 @@ class MainWindow(QMainWindow):
             layout = ClassicLayout(self._connection, self.background_tasks, self._gateway)
         layout.call_requested.connect(self._dial_number)
         layout.live_call_ended.connect(self._trigger_sync)
+        layout.backup_requested.connect(self._start_backup)
+        layout.restore_requested.connect(self._start_restore)
+        layout.box_import_requested.connect(self._open_phonebook_import_dialog)
         layout.import_from_box_availability_changed.connect(self._on_import_from_box_availability)
         return layout
 
@@ -648,3 +656,90 @@ class MainWindow(QMainWindow):
 
     def _on_update_check_failed(self, error: AppError) -> None:
         update_dialogs.show_error(self, error.user_message)
+
+    # Sicherung & Import
+    def _start_backup(self) -> None:
+        if self.background_tasks.is_quitting:
+            return
+        if self.background_tasks.is_running("app-update-install"):
+            self.statusBar().showMessage(
+                "Sicherung nicht möglich, solange ein Update installiert wird.", 5000
+            )
+            return
+        if self.background_tasks.is_running("backup"):
+            self.statusBar().showMessage("Es läuft bereits eine Sicherung …", 5000)
+            return
+        database = backup.database_path(self._connection)
+        if database is None:
+            self.statusBar().showMessage("Sicherung nicht möglich (keine Datenbankdatei).", 5000)
+            return
+        path_str, _filter = QFileDialog.getSaveFileName(
+            self,
+            "Sicherung speichern",
+            str(Path.home() / backup.default_backup_name()),
+            "SQLite-Datenbank (*.sqlite *.sqlite3);;Alle Dateien (*)",
+        )
+        if not path_str:
+            return
+        destination = Path(path_str)
+        started = self.background_tasks.start(
+            lambda: backup.create_backup(database, destination),
+            self,
+            self._on_backup_finished,
+            lambda exc: self.statusBar().showMessage(str(exc), 8000),
+            key="backup",
+        )
+        if started:
+            self.statusBar().showMessage("Sicherung läuft …")
+
+    def _on_backup_finished(self, info: backup.BackupInfo) -> None:
+        state = SyncStateRepository(self._connection)
+        state.set(backup_panel.LAST_BACKUP_AT, datetime.now().isoformat(timespec="seconds"))
+        state.set(backup_panel.LAST_BACKUP_CALLS, str(info.calls))
+        state.set(backup_panel.LAST_BACKUP_VOICEMAILS, str(info.voicemails))
+        state.set(backup_panel.LAST_BACKUP_CONTACTS, str(info.contacts))
+        self._layout.refresh_backup_info()
+        self.statusBar().showMessage(
+            f"Sicherung gespeichert: {info.calls} Anrufe, {info.voicemails} Nachrichten, "
+            f"{info.contacts} Kontakte",
+            8000,
+        )
+
+    def _start_restore(self) -> None:
+        if self.background_tasks.is_quitting:
+            return
+        if any(self.background_tasks.is_running(key) for key in ("sync", "backup")):
+            self.statusBar().showMessage(
+                "Wiederherstellen nicht möglich, solange Sync oder Sicherung läuft.", 5000
+            )
+            return
+        path_str, _filter = QFileDialog.getOpenFileName(
+            self,
+            "Sicherung auswählen",
+            str(Path.home()),
+            "SQLite-Datenbank (*.sqlite *.sqlite3);;Alle Dateien (*)",
+        )
+        if not path_str:
+            return
+        path = Path(path_str)
+        try:
+            backup.check_backup(path)
+        except AppError as exc:
+            QMessageBox.warning(self, "Wiederherstellen nicht möglich", exc.user_message)
+            return
+        answer = QMessageBox.question(
+            self,
+            "Wiederherstellen",
+            "Die aktuellen Anrufe, Nachrichten und Kontakte werden durch den Inhalt der "
+            "Sicherung ersetzt. Das lässt sich nicht rückgängig machen. Fortfahren?",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            backup.restore_backup(self._connection, path)
+        except AppError as exc:
+            QMessageBox.warning(self, "Wiederherstellen fehlgeschlagen", exc.user_message)
+            return
+        self._caller_directory.refresh_names()
+        self._layout.reload()
+        self.statusBar().showMessage("Sicherung wiederhergestellt.", 8000)

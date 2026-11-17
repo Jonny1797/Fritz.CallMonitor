@@ -20,6 +20,8 @@ class MainLayout(QWidget):
     live_call_ended = Signal()
     backup_requested = Signal()
     restore_requested = Signal()
+    # "Von Box importieren …" aus dem Bereich Sicherung & Import (MainWindow fragt die Telefonbücher ab).
+    box_import_requested = Signal()
     # Ob "Von Box importieren" möglich ist (Telefonbuch hat Zugangsdaten/Gateway).
     import_from_box_availability_changed = Signal(bool)
 
@@ -58,6 +60,9 @@ class MainLayout(QWidget):
 
     def clear_live_calls(self) -> None:
         pass
+
+    def refresh_backup_info(self) -> None:
+        """Zeigt Zeitpunkt und Umfang der letzten Sicherung neu an."""
 
     # Filter (Suchtext, später Datum/Typ), damit sie beim Wechsel der Anordnung bleiben
     def filter_state(self) -> dict[str, Any]:

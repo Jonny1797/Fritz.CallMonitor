@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- New "Sicherung & Import" area (a section in "Drei Spalten", a dialog opened from the bottom of
+  "Personen"). "Jetzt sichern …" saves a complete copy of your local data (calls, voicemails,
+  Telefonbuch) to a file you choose, named `anrufverlauf-<date>.sqlite` by default, while the
+  window stays usable; it shows when the last backup was made and how much it contained.
+  "Wiederherstellen …" checks the file first and refuses files that are not a backup of this app
+  or come from a newer version, then, after a confirmation, replaces your local data with the
+  backup (backups from older versions are upgraded) and refreshes all lists. The Telefonbuch
+  import and export and "Von Box importieren …" are available there too.
 - Telefonbuch contacts can be managed right where a person is shown, in both layouts: "Bearbeiten"
   and "Löschen" in the header of a person who is in the Telefonbuch, and "Als Kontakt speichern"
   for a caller who is not (the form opens with that number filled in). "Personen" also has a

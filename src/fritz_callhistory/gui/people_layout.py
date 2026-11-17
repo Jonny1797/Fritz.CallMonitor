@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDateEdit,
+    QDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -27,11 +28,13 @@ from PySide6.QtWidgets import (
 from fritz_callhistory.db.repository import SyncStateRepository
 from fritz_callhistory.fritz import call_types
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
+from fritz_callhistory.gui.backup_panel import BackupPanel
 from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
 from fritz_callhistory.gui.main_layout import MainLayout
 from fritz_callhistory.gui.models import install_debounced_search
 from fritz_callhistory.gui.running_call import RunningCallDisplay
 from fritz_callhistory.gui.person_thread import PersonThread
+from fritz_callhistory.gui.phonebook_view import PhonebookTab
 from fritz_callhistory.sync.box_gateway import BoxGateway
 from fritz_callhistory.sync.caller_directory import CallerDirectory
 from fritz_callhistory.sync.history import (
@@ -145,9 +148,37 @@ class PeopleLayout(MainLayout):
         self._right.addWidget(self._thread)
         self._people_list.currentItemChanged.connect(self._on_current_changed)
 
-        layout = QHBoxLayout(self)
-        layout.addWidget(sidebar)
-        layout.addWidget(self._right, 1)
+        # Telefonbuch-Importe/-Export laufen über dieselbe Logik wie in "Drei Spalten"
+        # (die Ansicht selbst wird hier nicht angezeigt).
+        self._phonebook_tab = PhonebookTab(connection, background_tasks, gateway)
+        self._phonebook_tab.setParent(self)
+        self._phonebook_tab.hide()
+        self._phonebook_tab.contacts_changed.connect(self.reload)
+        self._phonebook_tab.import_from_box_availability_changed.connect(
+            self.import_from_box_availability_changed
+        )
+        self._backup_panel = BackupPanel(connection)
+        self._backup_panel.backup_requested.connect(self.backup_requested)
+        self._backup_panel.restore_requested.connect(self.restore_requested)
+        self._backup_panel.import_from_box_requested.connect(self.box_import_requested)
+        self._backup_panel.import_from_file_requested.connect(self.import_from_file)
+        self._backup_panel.export_to_file_requested.connect(self.export_to_file)
+        self._backup_panel.set_import_from_box_enabled(self._phonebook_tab.can_import_from_box)
+        self._backup_dialog = QDialog(self)
+        self._backup_dialog.setWindowTitle("Sicherung & Import")
+        QVBoxLayout(self._backup_dialog).addWidget(self._backup_panel)
+        self.backup_button = QPushButton("Sicherung & Import …")
+        self.backup_button.clicked.connect(self._backup_dialog.show)
+        status = QHBoxLayout()
+        status.addStretch(1)
+        status.addWidget(self.backup_button)
+
+        body = QHBoxLayout()
+        body.addWidget(sidebar)
+        body.addWidget(self._right, 1)
+        layout = QVBoxLayout(self)
+        layout.addLayout(body, 1)
+        layout.addLayout(status)
 
         # Schwebende Karte unten rechts, solange ein Anruf läuft.
         self._running_call = RunningCallDisplay(connection, floating=True)
@@ -278,6 +309,7 @@ class PeopleLayout(MainLayout):
         self._right.setCurrentWidget(self._thread)
 
     def reload(self) -> None:
+        self._backup_panel.refresh()
         selected = self._refresh_sidebar()
         if selected is not None and self._selected_key() == selected:
             self._thread.reload()
@@ -390,12 +422,19 @@ class PeopleLayout(MainLayout):
         if self._running_call.isVisible():
             self._place_running_call()
 
-    # Telefonbuch-Menüs: in dieser Anordnung noch ohne Wirkung.
+    def refresh_backup_info(self) -> None:
+        self._backup_panel.refresh()
+
+    # Telefonbuch-Menüs und Sicherung & Import
+    @property
+    def can_import_from_box(self) -> bool:
+        return self._phonebook_tab.can_import_from_box
+
     def import_from_file(self) -> None:
-        pass
+        self._phonebook_tab.import_from_file()
 
     def export_to_file(self) -> None:
-        pass
+        self._phonebook_tab.export_to_file()
 
     def import_from_box(self, phonebook_ids: list[int]) -> None:
-        pass
+        self._phonebook_tab.import_from_box(phonebook_ids)
