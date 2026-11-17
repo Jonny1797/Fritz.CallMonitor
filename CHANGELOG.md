@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A person's history in "Personen" now looks like the design mockup: a shared person header
+  (large avatar with initials, numbers prefixed with their type such as "Mobil", a "Telefonbuch"
+  tag, accent "Anrufen" buttons, "Bearbeiten" and a trash icon), a strip "Gesamter Verlauf · n
+  Einträge" (becoming "Gefiltert: … · Filter zurücksetzen"), day separators like "Sa., 7. Nov.",
+  incoming and outgoing calls as chat bubbles, missed and rejected calls as coloured pills, and
+  voicemails with a round play button, progress track and "Löschen". Unseen entries get an accent
+  ring. Behaviour is unchanged.
+
 ### Added
 
 - New "Sicherung & Import" area (a section in "Drei Spalten", a dialog opened from the bottom of
