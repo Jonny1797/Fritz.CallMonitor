@@ -2065,14 +2065,14 @@ def test_classic_selecting_call_shows_person_details_and_full_history(qtbot, con
     calls._list.setCurrentRow(1)  # ältester Anruf (Sortierung: neueste zuerst)
 
     detail = window._layout._detail
-    assert "Eingehend" in detail.details_label.text()
-    assert "01.06.2026 10:00" in detail.details_label.text()
-    assert "Dauer: 1:05 min" in detail.details_label.text()
-    thread = detail.thread
+    assert "Eingehend" in detail.call_panel.summary_label.text()
+    assert "01.06.2026 10:00" in detail.call_panel.summary_label.text()
+    assert "1:05" in detail.call_panel.summary_label.text()
+    thread = detail
     assert thread._title.text() == "Anna"
     assert thread._notes.text() == "Nachbarin"
     # Verlauf: beide Nummern der Person
-    assert any("Verpasst" in label.text() for label in thread.findChildren(QLabel))
+    assert any(row.type_label.text() == "Verpasst" for row in thread.history_rows)
     assert _buttons(window._layout, "Mobil anrufen")
 
 
@@ -2097,8 +2097,8 @@ def test_classic_selecting_voicemail_shows_details_and_person(qtbot, connection)
     window._layout._voicemail_view._table.selectRow(0)
 
     detail = window._layout._detail
-    assert "Anrufbeantworter" in detail.details_label.text()
-    assert detail.thread.person_key == "n+49301234567"
+    assert "Nachricht vom" in detail.voicemail_panel.title_label.text()
+    assert detail.person_key == "n+49301234567"
     assert window._layout._stack.currentIndex() == 1
 
 
@@ -2109,7 +2109,7 @@ def test_classic_selecting_contact_shows_header(qtbot, connection):
 
     window._layout._phonebook_tab._table.selectRow(0)
 
-    assert window._layout._detail.thread.person_key == f"c{contact_id}"
+    assert window._layout._detail.person_key == f"c{contact_id}"
 
 
 def test_classic_section_four_is_backup_placeholder_and_ctrl_4_switches(qtbot, connection):
@@ -2265,7 +2265,7 @@ def test_running_call_click_opens_person(qtbot, connection, layout):
 
     assert blocker.args == [f"c{contact_id}"]
     thread = (
-        window._layout._thread if layout == "people" else window._layout._detail.thread
+        window._layout._thread if layout == "people" else window._layout._detail
     )
     assert thread.person_key == f"c{contact_id}"
 
@@ -2315,7 +2315,7 @@ def _show(window, layout, key):
 
 def _thread_of(window):
     layout = window._layout
-    return layout._thread if hasattr(layout, "_thread") else layout._detail.thread
+    return layout._thread if hasattr(layout, "_thread") else layout._detail
 
 
 def _contact_names(connection):

@@ -35,7 +35,8 @@ class _IconLabel(QLabel):
         self.setPixmap(theme.icon_pixmap(self._kind, _KIND_TOKENS[self._kind], _ICON))
 
 
-def _icon_label(kind: str) -> QLabel:
+def icon_label(kind: str) -> QLabel:
+    """Farbiges Anrufart-Icon ("in", "out", "missed", "rejected", "vm")."""
     return _IconLabel(kind)
 
 
@@ -85,7 +86,7 @@ class CallBubble(QFrame):
         title_label.setObjectName("bubbleTitle")
         head = QHBoxLayout()
         head.setSpacing(8)
-        head.addWidget(_icon_label(direction))
+        head.addWidget(icon_label(direction))
         head.addWidget(title_label)
         head.addStretch()
         meta = " · ".join([mono_html(duration), *[escape(d) for d in details]])
@@ -107,7 +108,7 @@ class CallPill(QFrame):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
-        layout.addWidget(_icon_label(kind))
+        layout.addWidget(icon_label(kind))
         layout.addWidget(QLabel(text))
 
 
@@ -203,7 +204,7 @@ class VoicemailBubble(QFrame):
         title.setObjectName("bubbleTitle")
         head = QHBoxLayout()
         head.setSpacing(8)
-        head.addWidget(_icon_label("vm"))
+        head.addWidget(icon_label("vm"))
         head.addWidget(title)
         head.addStretch()
         player = QHBoxLayout()
