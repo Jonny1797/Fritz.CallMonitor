@@ -149,6 +149,10 @@ class PhonebookTab(QWidget):
         if number is not None:
             self.call_requested.emit(number)
 
+    def reload(self) -> None:
+        """Liste neu laden (z.B. nach einer Änderung aus der Personenansicht)."""
+        self._reload()
+
     def _after_local_change(self) -> None:
         self._reload()
         directory = CallerDirectory.for_connection(self._connection)

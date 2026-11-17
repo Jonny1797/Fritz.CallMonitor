@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Telefonbuch contacts can be managed right where a person is shown, in both layouts: "Bearbeiten"
+  and "Löschen" in the header of a person who is in the Telefonbuch, and "Als Kontakt speichern"
+  for a caller who is not (the form opens with that number filled in). "Personen" also has a
+  "+ Kontakt" button in the sidebar. Adding a number to a contact merges that number's history
+  into the person, and deleting a contact (after a confirmation) keeps all entries, which are then
+  shown by number. Names update immediately in all lists. The form says that changes stay in the
+  app and don't change the Fritz!Box's Telefonbuch.
 - While a call is ringing or connected, both layouts show it prominently: a green bar across the
   window in "Drei Spalten", a floating card at the bottom right in "Personen". It shows the
   caller's name, the number, "Klingelt" or "Verbunden" and a duration that ticks every second,

@@ -24,8 +24,10 @@ from fritz_callhistory.db.repository import VoicemailMessageRecord, VoicemailRep
 from fritz_callhistory.fritz import call_types
 from fritz_callhistory.fritz.exceptions import FritzBoxError
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
+from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
 from fritz_callhistory.gui.models import _format_duration, port_device_display
 from fritz_callhistory.sync.box_gateway import BoxGateway
+from fritz_callhistory.sync.caller_directory import CallerDirectory
 from fritz_callhistory.sync.history import (
     HistoryEntry,
     HistoryFilter,
@@ -34,6 +36,7 @@ from fritz_callhistory.sync.history import (
     person_header,
 )
 from fritz_callhistory.sync.normalize import format_number_display
+from fritz_callhistory.sync.telefonbuch import Telefonbuch
 
 _AUDIO_KEY = "voicemail-audio"
 _ACTION_KEY = "voicemail-action"
@@ -113,6 +116,9 @@ class PersonThread(QWidget):
     person_seen = Signal()
     # Neue Nachrichten der Person sind auf der Box (und lokal) als gelesen markiert.
     messages_marked_read = Signal()
+    # Ein Telefonbuch-Kontakt wurde angelegt, geändert oder gelöscht (Namen sind aktualisiert).
+    # Der Schlüssel ist die Person, die danach angezeigt wird.
+    contact_changed = Signal(str)
 
     def __init__(
         self,
@@ -126,6 +132,7 @@ class PersonThread(QWidget):
         self._background_tasks = background_tasks
         self._gateway = gateway
         self._person_key: str | None = None
+        self._header = None
         self._playing_id: int | None = None
         self._bubbles: dict[int, _VoicemailBubble] = {}
         self._audio_bytes: QByteArray | None = None
@@ -148,6 +155,15 @@ class PersonThread(QWidget):
         self._numbers = QLabel()
         self._call_row = QHBoxLayout()
         self._call_buttons: list[QPushButton] = []
+        self.edit_button = QPushButton("Bearbeiten")
+        self.edit_button.clicked.connect(self._on_edit_clicked)
+        self.delete_contact_button = QPushButton("Löschen")
+        self.delete_contact_button.clicked.connect(self._on_delete_contact_clicked)
+        self.save_contact_button = QPushButton("Als Kontakt speichern")
+        self.save_contact_button.clicked.connect(self._on_save_contact_clicked)
+        self._call_row.addStretch()
+        for button in (self.edit_button, self.delete_contact_button, self.save_contact_button):
+            self._call_row.addWidget(button)
         self.status_label = QLabel()
         self._filter = HistoryFilter()
         self.filter_note = QLabel()
@@ -246,6 +262,11 @@ class PersonThread(QWidget):
         self._notes.setText(header.notes or "")
         self._notes.setVisible(bool(header.notes))
         self._rebuild_call_buttons(header.numbers)
+        self._header = header
+        is_contact = header.key.startswith("c") and header.key[1:].isdigit()
+        self.edit_button.setVisible(is_contact)
+        self.delete_contact_button.setVisible(is_contact)
+        self.save_contact_button.setVisible(not is_contact and bool(header.numbers))
         description = self._filter_description()
         self.filter_note.setText(f"Gefiltert: {description} ·" if description else "")
         self._filter_row.setVisible(bool(description))
@@ -265,8 +286,65 @@ class PersonThread(QWidget):
             button = QPushButton(text)
             button.setToolTip(format_number_display(number))
             button.clicked.connect(lambda _=False, n=number: self.call_requested.emit(n))
-            self._call_row.addWidget(button)
+            self._call_row.insertWidget(len(self._call_buttons), button)
             self._call_buttons.append(button)
+
+    # Telefonbuch-Kontakte: jeder Schreibzugriff läuft über Telefonbuch
+    def _contact_id(self) -> int | None:
+        key = self._person_key or ""
+        return int(key[1:]) if key.startswith("c") and key[1:].isdigit() else None
+
+    def _finish_contact_change(self, person_key: str) -> None:
+        CallerDirectory.for_connection(self._conn).refresh_names()
+        self._person_key = person_key or None
+        if self._person_key is None:
+            self._title.setText("")
+            self._clear_items()
+        else:
+            self.reload()
+        self.contact_changed.emit(person_key)
+
+    def _on_edit_clicked(self) -> None:
+        contact_id = self._contact_id()
+        telefonbuch = Telefonbuch(self._conn)
+        existing = telefonbuch.get(contact_id) if contact_id is not None else None
+        if existing is None:
+            return
+        dialog = ContactEditDialog(existing=existing, parent=self)
+        if dialog.exec() != ContactEditDialog.DialogCode.Accepted:
+            return
+        telefonbuch.update(contact_id, dialog.contact_draft())
+        self._finish_contact_change(f"c{contact_id}")
+
+    def _on_save_contact_clicked(self) -> None:
+        if not self._header.numbers:
+            return
+        number = self._header.numbers[0][0]
+        dialog = ContactEditDialog(prefill_number=number, parent=self)
+        if dialog.exec() != ContactEditDialog.DialogCode.Accepted:
+            return
+        telefonbuch = Telefonbuch(self._conn)
+        new_id = telefonbuch.create(dialog.contact_draft())
+        owner = telefonbuch.find_by_number(number)
+        self._finish_contact_change(f"c{owner.id if owner else new_id}")
+
+    def _on_delete_contact_clicked(self) -> None:
+        contact_id = self._contact_id()
+        telefonbuch = Telefonbuch(self._conn)
+        contact = telefonbuch.get(contact_id) if contact_id is not None else None
+        if contact is None:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Kontakt löschen",
+            f"'{contact.display_name}' wirklich löschen?\n"
+            "Der Verlauf bleibt erhalten und wird danach nach Nummer angezeigt.",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        numbers = [n.number_normalized for n in contact.numbers]
+        telefonbuch.delete(contact_id)
+        self._finish_contact_change(f"n{numbers[0]}" if numbers else "")
 
     def _clear_items(self) -> None:
         while self._items.count() > 1:

@@ -69,6 +69,7 @@ class ClassicLayout(MainLayout):
         self._detail = DetailPane(connection, background_tasks, gateway)
         self._detail.call_requested.connect(self.call_requested)
         self._detail.thread.person_seen.connect(self._calls_tab.refresh_seen)
+        self._detail.thread.contact_changed.connect(self._on_contact_changed)
         self._detail.thread.messages_marked_read.connect(self._voicemail_view.reload)
         self._calls_tab.all_calls_view.call_selected.connect(self._detail.show_call)
         self._voicemail_view.message_selected.connect(self._detail.show_voicemail)
@@ -131,6 +132,12 @@ class ClassicLayout(MainLayout):
     def _on_new_voicemail_count_changed(self, count: int) -> None:
         self._update_voicemail_tab_label(count)
         self.unseen_counts_changed.emit(self._calls_tab.new_missed_calls_count, count)
+
+    def _on_contact_changed(self, _person_key: str) -> None:
+        self._phonebook_tab.reload()
+        self._calls_tab.reload_contacts()
+        self._calls_tab.reload()
+        self._running_call.refresh_names()
 
     # MainLayout
     def reload(self) -> None:

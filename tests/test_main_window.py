@@ -1922,7 +1922,7 @@ def _people_window(qtbot, connection, **gateway_kwargs):
 
 
 def _buttons(widget, text):
-    return [b for b in widget.findChildren(QPushButton) if b.text() == text]
+    return [b for b in widget.findChildren(QPushButton) if b.text() == text and not b.isHidden()]
 
 
 def _store_call(connection, number, date, call_type=1):
@@ -2314,3 +2314,157 @@ def test_running_call_click_opens_person(qtbot, connection, layout):
         window._layout._thread if layout == "people" else window._layout._detail.thread
     )
     assert thread.person_key == f"c{contact_id}"
+
+
+# --- Telefonbuch-Kontakte aus den Personenansichten bearbeiten (beide Anordnungen) ---
+
+
+def _fill_contact_dialog(mocker, name=None, numbers=None):
+    """Ersetzt ContactEditDialog.exec: trägt Eingaben ein und "klickt" Speichern."""
+    from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
+
+    def fake_exec(self):
+        if name is not None:
+            self._name_edit.setText(name)
+        for number in numbers or []:
+            self._add_number_row(number)
+        return ContactEditDialog.DialogCode.Accepted
+
+    mocker.patch.object(ContactEditDialog, "exec", fake_exec)
+
+
+def _contact_window(qtbot, connection, layout):
+    maker = _people_window if layout == "people" else _classic_window
+    window, _gateway = maker(qtbot, connection)
+    return window
+
+
+def _show(window, layout, key):
+    if layout == "classic":
+        window._layout._detail.show_person(key)
+    else:
+        window._layout.show_person(key)
+
+
+def _thread_of(window):
+    layout = window._layout
+    return layout._thread if hasattr(layout, "_thread") else layout._detail.thread
+
+
+def _contact_names(connection):
+    return [c.display_name for c in LocalPhonebookRepository(connection).list_all()]
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_save_unknown_caller_as_contact_moves_entries_under_new_person(
+    qtbot, connection, mocker, layout
+):
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
+    window = _contact_window(qtbot, connection, layout)
+    _show(window, layout, "n+49301234567")
+    assert _thread_of(window).edit_button.isHidden()
+    _fill_contact_dialog(mocker, name="Berta")
+
+    button = _thread_of(window).save_contact_button
+    prefilled = []
+    from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
+
+    real_init = ContactEditDialog.__init__
+
+    def spy(self, *args, **kwargs):
+        prefilled.append(kwargs.get("prefill_number"))
+        real_init(self, *args, **kwargs)
+
+    mocker.patch.object(ContactEditDialog, "__init__", spy)
+    button.click()
+
+    assert prefilled == ["+49301234567"]
+    assert _contact_names(connection) == ["Berta"]
+    thread = _thread_of(window)
+    assert thread._title.text() == "Berta"
+    assert thread.person_key.startswith("c")
+    assert _thread_of(window).save_contact_button.isHidden()
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_adding_number_to_contact_merges_that_numbers_history(qtbot, connection, mocker, layout):
+    contact_id = LocalPhonebookRepository(connection).create(
+        display_name="Anna", notes=None,
+        numbers=[("+491761111111", "+491761111111", "mobile", False)],
+    )
+    CallerDirectory.for_connection(connection).refresh_names()
+    _store_call(connection, "+491761111111", "2026-06-01T10:00:00")
+    _store_call(connection, "+49301234567", "2026-06-02T10:00:00", call_type=2)
+    window = _contact_window(qtbot, connection, layout)
+    _show(window, layout, f"c{contact_id}")
+    thread = _thread_of(window)
+    assert not any("Verpasst" in lb.text() for lb in thread.findChildren(QLabel))
+    _fill_contact_dialog(mocker, numbers=["+49301234567"])
+
+    _thread_of(window).edit_button.click()
+
+    assert any("Verpasst" in lb.text() for lb in thread.findChildren(QLabel))
+    assert len(thread._call_buttons) == 2
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_deleting_contact_keeps_entries_as_callers(qtbot, connection, mocker, layout):
+    contact_id = LocalPhonebookRepository(connection).create(
+        display_name="Anna", notes=None,
+        numbers=[("+49301234567", "+49301234567", "home", False)],
+    )
+    CallerDirectory.for_connection(connection).refresh_names()
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
+    window = _contact_window(qtbot, connection, layout)
+    _show(window, layout, f"c{contact_id}")
+    question = mocker.patch(
+        "fritz_callhistory.gui.person_thread.QMessageBox.question",
+        return_value=QMessageBox.StandardButton.No,
+    )
+
+    _thread_of(window).delete_contact_button.click()
+    assert _contact_names(connection) == ["Anna"]
+    assert "Verlauf" in question.call_args.args[2]
+
+    question.return_value = QMessageBox.StandardButton.Yes
+    _thread_of(window).delete_contact_button.click()
+
+    assert _contact_names(connection) == []
+    thread = _thread_of(window)
+    assert thread.person_key == "n+49301234567"
+    assert any("Eingehend" in lb.text() for lb in thread.findChildren(QLabel))
+    assert not _thread_of(window).save_contact_button.isHidden()
+
+
+def test_people_plus_contact_button_creates_contact_and_opens_it(qtbot, connection, mocker):
+    window, _gateway = _people_window(qtbot, connection)
+    _fill_contact_dialog(mocker, name="Carla", numbers=["+49401234567"])
+
+    [button] = _buttons(window._layout, "+ Kontakt")
+    button.click()
+
+    assert _contact_names(connection) == ["Carla"]
+    assert _thread_of(window)._title.text() == "Carla"
+
+
+def test_contact_form_says_changes_stay_in_app(qtbot):
+    from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
+
+    dialog = ContactEditDialog()
+    qtbot.addWidget(dialog)
+
+    texts = " ".join(label.text() for label in dialog.findChildren(QLabel))
+    assert "Fritz!Box" in texts and "bleiben in der App" in texts
+
+
+def test_contact_changes_relabel_calls_list_in_classic(qtbot, connection, mocker):
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
+    window = _contact_window(qtbot, connection, "classic")
+    _show(window, "classic", "n+49301234567")
+    _fill_contact_dialog(mocker, name="Berta")
+
+    _thread_of(window).save_contact_button.click()
+
+    model = window._layout._calls_tab.all_calls_view._table.model()
+    texts = [str(model.index(0, c).data()) for c in range(model.columnCount())]
+    assert any("Berta" in t for t in texts)

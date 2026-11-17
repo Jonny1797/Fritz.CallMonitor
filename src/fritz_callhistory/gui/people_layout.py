@@ -27,11 +27,13 @@ from PySide6.QtWidgets import (
 from fritz_callhistory.db.repository import SyncStateRepository
 from fritz_callhistory.fritz import call_types
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
+from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
 from fritz_callhistory.gui.main_layout import MainLayout
 from fritz_callhistory.gui.models import install_debounced_search
 from fritz_callhistory.gui.running_call import RunningCallDisplay
 from fritz_callhistory.gui.person_thread import PersonThread
 from fritz_callhistory.sync.box_gateway import BoxGateway
+from fritz_callhistory.sync.caller_directory import CallerDirectory
 from fritz_callhistory.sync.history import (
     HistoryFilter,
     PersonSummary,
@@ -40,6 +42,7 @@ from fritz_callhistory.sync.history import (
     person_header,
     unseen_totals,
 )
+from fritz_callhistory.sync.telefonbuch import Telefonbuch
 
 _KEY_ROLE = Qt.ItemDataRole.UserRole
 
@@ -125,6 +128,9 @@ class PeopleLayout(MainLayout):
         hint.addWidget(self.reset_button)
         side.addLayout(hint)
         side.addWidget(self.mark_all_seen_button)
+        self.new_contact_button = QPushButton("+ Kontakt")
+        self.new_contact_button.clicked.connect(self._on_new_contact_clicked)
+        side.addWidget(self.new_contact_button)
         side.addWidget(self._people_list, 1)
         self._placeholder = QLabel("Person links auswählen.")
         self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -132,6 +138,7 @@ class PeopleLayout(MainLayout):
         self._thread = PersonThread(connection, background_tasks, gateway)
         self._thread.call_requested.connect(self.call_requested)
         self._thread.reset_filter_requested.connect(self.reset_filters)
+        self._thread.contact_changed.connect(self._on_contact_changed)
         self._thread.person_seen.connect(lambda: self._refresh_sidebar())
         self._right = QStackedWidget()
         self._right.addWidget(self._placeholder)
@@ -224,6 +231,25 @@ class PeopleLayout(MainLayout):
             self._building_filters = False
         self._search_timer.stop()
         self._on_filter_changed()
+
+    def _on_contact_changed(self, person_key: str) -> None:
+        self._running_call.refresh_names()
+        self._refresh_sidebar()
+        if person_key:
+            self.show_person(person_key)
+        else:
+            self._right.setCurrentWidget(self._placeholder)
+
+    def _on_new_contact_clicked(self) -> None:
+        dialog = ContactEditDialog(parent=self)
+        if dialog.exec() != ContactEditDialog.DialogCode.Accepted:
+            return
+        contact_id = Telefonbuch(self._conn).create(dialog.contact_draft())
+        CallerDirectory.for_connection(self._conn).refresh_names()
+        self.reload()
+        # Der neue Kontakt hat evtl. noch keine Einträge und steht dann nicht in der Liste.
+        self._thread.show_person(f"c{contact_id}")
+        self._right.setCurrentWidget(self._thread)
 
     def mark_all_seen(self) -> None:
         """"Alle als gesehen markieren": verschiebt den globalen Zeitpunkt auf jetzt."""
