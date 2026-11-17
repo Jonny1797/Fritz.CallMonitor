@@ -2328,6 +2328,19 @@ def test_running_call_click_opens_person(qtbot, connection, layout):
     assert thread.person_key == f"c{contact_id}"
 
 
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_running_call_click_opens_person_without_history(qtbot, connection, layout):
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
+    window, _gateway = _running_window(qtbot, connection, layout)
+    window._layout.on_live_ring("1", "+49891111111", "")  # Erstanrufer, noch kein Eintrag
+
+    qtbot.mouseClick(window._layout._running_call, Qt.MouseButton.LeftButton)
+
+    thread = _thread_of(window)
+    assert thread.person_key == "n+49891111111"
+    assert thread.isVisibleTo(window._layout)
+
+
 # --- Telefonbuch-Kontakte aus den Personenansichten bearbeiten (beide Anordnungen) ---
 
 

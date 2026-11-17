@@ -395,6 +395,12 @@ class PeopleLayout(MainLayout):
             if item.data(_KEY_ROLE) == person_key:
                 self._people_list.setCurrentItem(item)
                 return
+        # Nicht in der Liste (noch ohne Einträge oder weggefiltert): Verlauf trotzdem öffnen.
+        self._people_list.blockSignals(True)
+        self._people_list.setCurrentItem(None)
+        self._people_list.blockSignals(False)
+        self._thread.show_person(person_key)
+        self._right.setCurrentWidget(self._thread)
 
     # Live calls: nur die laufende Anzeige (die Chronik zeigt gespeicherte Einträge)
     def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
