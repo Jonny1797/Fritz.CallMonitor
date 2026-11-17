@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from functools import lru_cache
 from importlib import resources
+from pathlib import Path
+import tempfile
 
 from PySide6.QtCore import QByteArray, QObject, QRectF, Qt, Signal
 from PySide6.QtGui import (
@@ -24,7 +26,7 @@ from PySide6.QtGui import (
     QPixmap,
 )
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QDialogButtonBox, QWidget
 
 FONT_SANS = "IBM Plex Sans"
 FONT_MONO = "IBM Plex Mono"
@@ -97,6 +99,9 @@ _ICONS = {
     "list": '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
     "calendar": '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
     "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    "check": '<path d="M5 12l5 5 9-10"/>',
+    "download": '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+    "upload": '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
 }
 
 
@@ -126,6 +131,40 @@ def icon_pixmap(name: str, token: str = "fg", size: int = 16) -> QPixmap:
 
 def icon(name: str, token: str = "fg", size: int = 16) -> QIcon:
     return QIcon(icon_pixmap(name, token, size))
+
+
+def _check_image() -> str:
+    """Pfad einer PNG mit weissem Haken für QCheckBox::indicator:checked (QSS braucht eine Datei)."""
+    folder = Path(tempfile.gettempdir()) / "fritz_callhistory_theme"
+    folder.mkdir(exist_ok=True)
+    hex_color = color("accent-fg").name()
+    path = folder / f"check_{hex_color.lstrip('#')}.png"
+    if not path.exists():
+        _icon_pixmap("check", hex_color, 14, 2.0).save(str(path))
+    return path.as_posix()
+
+
+def style_button_box(box: QDialogButtonBox) -> None:
+    """Theme-Varianten für Standardknöpfe: Bestätigen = primary, Abbrechen = ghost."""
+    primary = (
+        QDialogButtonBox.StandardButton.Ok,
+        QDialogButtonBox.StandardButton.Save,
+        QDialogButtonBox.StandardButton.Yes,
+    )
+    ghost = (QDialogButtonBox.StandardButton.Cancel, QDialogButtonBox.StandardButton.Close)
+    for kinds, variant in ((primary, "primary"), (ghost, "ghost")):
+        for kind in kinds:
+            button = box.button(kind)
+            if button is not None:
+                button.setProperty("variant", variant)
+    # Die App hat keine Qt-Übersetzungen geladen: deutsche Beschriftung für die Standardknöpfe.
+    for kind, text in (
+        (QDialogButtonBox.StandardButton.Cancel, "Abbrechen"),
+        (QDialogButtonBox.StandardButton.Close, "Schließen"),
+    ):
+        button = box.button(kind)
+        if button is not None:
+            button.setText(text)
 
 
 def set_role(widget: QWidget, role: str | None) -> None:
@@ -242,6 +281,12 @@ QLabel[role="muted"] {{ color: {t["muted"]}; }}
 QLabel[role="small"] {{ color: {t["muted"]}; font-size: 12px; }}
 QLabel[role="brand"] {{ font-weight: 700; }}
 QLabel[role="error"] {{ color: {t["missed"]}; }}
+QLabel[role="heading"] {{ font-size: 15px; font-weight: 600; }}
+
+/* Karten in "Sicherung & Import" */
+#backupCard {{
+    background: {t["surface"]}; border: 1px solid {t["line"]}; border-radius: 8px;
+}}
 
 /* Personenkopf, Streifen und Verlauf in "Personen" */
 #personHeader {{ background: {t["surface"]}; border-bottom: 1px solid {t["line"]}; }}
@@ -302,6 +347,59 @@ QLabel[role="error"] {{ color: {t["missed"]}; }}
 #runningCall #liveDot {{ background: {t["live"]}; border-radius: 4px; }}
 #runningCall #liveHeadline {{ font-weight: 700; }}
 #runningCall #liveTimer {{ font-family: "{FONT_MONO}"; }}
+#runningCall[floating="true"] #liveHeadline {{
+    color: {t["muted"]}; font-size: 12px; font-weight: 400;
+}}
+#runningCall[floating="true"] #liveName {{ font-weight: 700; }}
+#runningCall[floating="true"] #liveState {{ color: {t["muted"]}; font-size: 12px; }}
+#runningCall[floating="true"] #liveTimer {{ font-size: 18px; }}
+
+/* Klingel-Popup (eingehender Anruf) */
+#ringCard {{ background: {t["surface"]}; border: 1px solid {t["line"]}; }}
+#ringCard QLabel {{ border: 0; }}
+#ringIcon {{ background: {t["live-soft"]}; border-radius: 20px; }}
+#ringName {{ font-size: 16px; font-weight: 700; }}
+#ringNumber {{ font-family: "{FONT_MONO}"; color: {t["muted"]}; font-size: 12px; }}
+
+/* Dialoge und Meldungsfenster */
+QDialog QLabel, QMessageBox QLabel {{ border: 0; }}
+QMessageBox {{ background: {t["surface"]}; }}
+QMessageBox QLabel {{ color: {t["fg"]}; }}
+QDialogButtonBox QPushButton, QMessageBox QPushButton {{ min-width: 72px; }}
+QGroupBox {{
+    border: 1px solid {t["line"]}; border-radius: 8px; margin-top: 10px; padding: 12px 10px 8px;
+    background: {t["surface"]};
+}}
+QGroupBox::title {{
+    subcontrol-origin: margin; left: 10px; padding: 0 4px; color: {t["muted"]};
+}}
+QDialogButtonBox, QMessageBox {{ dialogbuttonbox-buttons-have-icons: 0; }}
+QCheckBox, QRadioButton {{ spacing: 8px; color: {t["fg"]}; }}
+QCheckBox::indicator, QRadioButton::indicator {{
+    width: 16px; height: 16px; background: {t["surface"]}; border: 1px solid {t["muted"]};
+}}
+QCheckBox::indicator {{ border-radius: 4px; }}
+QRadioButton::indicator {{ border-radius: 9px; }}
+QCheckBox::indicator:checked {{
+    background: {t["accent"]}; border-color: {t["accent"]}; image: url({_check_image()});
+}}
+QRadioButton::indicator:checked {{
+    background: {t["accent"]}; border: 4px solid {t["surface"]};
+}}
+QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {{ border-color: {t["line"]}; }}
+QCheckBox:disabled, QRadioButton:disabled {{ color: {t["muted"]}; }}
+QProgressBar {{
+    background: {t["surface-2"]}; border: 1px solid {t["line"]}; border-radius: 6px;
+    text-align: center; color: {t["fg"]}; min-height: 16px;
+}}
+QProgressBar::chunk {{ background: {t["accent"]}; border-radius: 5px; }}
+QMenu {{
+    background: {t["surface"]}; border: 1px solid {t["line"]}; padding: 4px;
+}}
+QMenu::item {{ padding: 6px 18px; border-radius: 4px; }}
+QMenu::item:selected {{ background: {t["accent-soft"]}; color: {t["accent"]}; }}
+QMenu::item:disabled {{ color: {t["muted"]}; }}
+QMenu::separator {{ height: 1px; background: {t["line"]}; margin: 4px 6px; }}
 
 /* "Drei Spalten": Navigation und Trennlinien */
 #sideNav {{ background: {t["surface-2"]}; border-right: 1px solid {t["line"]}; }}

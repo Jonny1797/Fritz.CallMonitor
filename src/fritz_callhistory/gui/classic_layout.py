@@ -37,6 +37,8 @@ _SECTIONS = [
     ("archive", "Sicherung & Import"),
 ]
 
+_BACKUP_SECTION = 3
+
 
 class ClassicLayout(MainLayout):
     section_count = 4
@@ -98,6 +100,7 @@ class ClassicLayout(MainLayout):
         self._stack.addWidget(self._phonebook_tab)
         self._stack.addWidget(self._backup_panel)
         self._nav.currentRowChanged.connect(self._stack.setCurrentIndex)
+        self._nav.currentRowChanged.connect(self._update_detail_visibility)
         self._nav.setCurrentRow(0)
         # AllCallsView.__init__ (innerhalb CallsTab) hat _reload() bereits vor
         # der obigen Signal-Verbindung ausgeführt - die erste
@@ -123,6 +126,7 @@ class ClassicLayout(MainLayout):
         row.setSpacing(0)
         row.addWidget(self._nav)
         row.addWidget(splitter, 1)
+        self._update_detail_visibility(self._nav.currentRow())
 
         # Grüne Leiste über dem ganzen Fenster, solange ein Anruf läuft.
         self._running_call = RunningCallDisplay(connection)
@@ -135,6 +139,10 @@ class ClassicLayout(MainLayout):
         layout.addWidget(self.chrome)
         layout.addWidget(self._running_call)
         layout.addWidget(body, 1)
+
+    def _update_detail_visibility(self, row: int) -> None:
+        # "Sicherung & Import" belegt Liste und Detailbereich gemeinsam.
+        self._detail.setVisible(row != _BACKUP_SECTION)
 
     # Zähler/Beschriftungen
     def _update_all_calls_tab_label(self, count: int) -> None:

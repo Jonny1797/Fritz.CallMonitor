@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 
 from fritz_callhistory import config as config_module
 from fritz_callhistory.config import Config
+from fritz_callhistory.gui import theme
 
 _MIN_SYNC_INTERVAL_MINUTES = 1
 _MAX_SYNC_INTERVAL_MINUTES = 1440
@@ -114,8 +115,11 @@ class SettingsDialog(QDialog):
         )
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        theme.style_button_box(buttons)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(14)
         layout.addLayout(form)
         layout.addWidget(phonebook_box)
         layout.addWidget(buttons)

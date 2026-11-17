@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from fritz_callhistory.gui import theme
+
 
 class PhonebookPickerDialog(QDialog):
     def __init__(self, parent=None) -> None:
@@ -53,10 +55,13 @@ class PhonebookPickerDialog(QDialog):
         )
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        theme.style_button_box(buttons)
         self._ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
         self._ok_button.setEnabled(False)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(14)
         layout.addWidget(self._explanation_label)
         layout.addLayout(self._checkbox_layout)
         layout.addWidget(self._error_label)
