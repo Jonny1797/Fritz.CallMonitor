@@ -184,6 +184,8 @@ class PeopleLayout(MainLayout):
         self._running_call = RunningCallDisplay(connection, floating=True)
         self._running_call.setParent(self)
         self._running_call.person_requested.connect(self.show_person)
+        # Verbindungs-IDs der per "Klingelt" gemeldeten Live calls (wie "Alle Anrufe").
+        self._live_ids: set[str] = set()
         self._sync_filter_widgets()
         self.reload()
 
@@ -396,6 +398,7 @@ class PeopleLayout(MainLayout):
 
     # Live calls: nur die laufende Anzeige (die Chronik zeigt gespeicherte Einträge)
     def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
+        self._live_ids.add(connection_id)
         self._running_call.ring(connection_id, caller_number)
         self._place_running_call()
 
@@ -405,9 +408,13 @@ class PeopleLayout(MainLayout):
 
     def on_live_disconnected(self, connection_id: str) -> None:
         self._running_call.disconnected(connection_id)
-        self.live_call_ended.emit()
+        # Nur Live calls lösen den Sync aus, nicht z.B. das Ende eines ausgehenden Anrufs.
+        if connection_id in self._live_ids:
+            self._live_ids.discard(connection_id)
+            self.live_call_ended.emit()
 
     def clear_live_calls(self) -> None:
+        self._live_ids.clear()
         self._running_call.clear()
 
     def _place_running_call(self) -> None:

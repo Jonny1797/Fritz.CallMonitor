@@ -2290,6 +2290,18 @@ def test_running_call_disconnect_hides_display_and_triggers_sync(qtbot, connecti
 
 
 @pytest.mark.parametrize("layout", ["classic", "people"])
+def test_disconnect_of_unknown_connection_triggers_no_sync(qtbot, connection, layout):
+    window, gateway = _running_window(qtbot, connection, layout)
+    ended = []
+    window._layout.live_call_ended.connect(lambda: ended.append(True))
+
+    window._layout.on_live_connected("7")  # z.B. ausgehender Anruf, nie "Klingelt"
+    window._layout.on_live_disconnected("7")
+
+    assert ended == []
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
 def test_running_call_cleared_by_clear_live_calls(qtbot, connection, layout):
     window, _gateway = _running_window(qtbot, connection, layout)
     window._layout.on_live_ring("1", "+491761111111", "")
