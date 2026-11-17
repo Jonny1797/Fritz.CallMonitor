@@ -41,9 +41,8 @@ from fritz_callhistory.sync.telefonbuch import Telefonbuch
 _AUDIO_KEY = "voicemail-audio"
 _ACTION_KEY = "voicemail-action"
 _MARK_READ_KEY = "voicemail-mark-read"
-# Ungesehene Einträge: Umrandung (Blase) bzw. umrandeter, fetter Hinweis
-_UNSEEN_STYLE = "border: 1px solid #d08000; border-radius: 6px; padding: 2px 6px; font-weight: bold;"
-_UNSEEN_BUBBLE_STYLE = "_VoicemailBubble { border: 2px solid #d08000; border-radius: 6px; }"
+# Ungesehene Einträge bekommen die Eigenschaft "unseen"; den Akzent-Ring zeichnet das Theme.
+_UNSEEN = "unseen"
 
 _NUMBER_TYPE_LABELS = {
     "home": "Privat",
@@ -376,7 +375,7 @@ class PersonThread(QWidget):
         if entry.voicemail is not None:
             bubble = _VoicemailBubble(entry.voicemail, clock)
             if entry.unseen:
-                bubble.setStyleSheet(_UNSEEN_BUBBLE_STYLE)
+                bubble.setProperty(_UNSEEN, True)
             bubble.play_clicked.connect(self._on_play_clicked)
             bubble.delete_clicked.connect(self._on_delete_clicked)
             bubble.seek_requested.connect(self._player.setPosition)
@@ -391,7 +390,7 @@ class PersonThread(QWidget):
                 text += f" · {device}"
             label = QLabel(text)
             if entry.unseen:
-                label.setStyleSheet(_UNSEEN_STYLE)
+                label.setProperty(_UNSEEN, True)
             row = QWidget()
             box = QHBoxLayout(row)
             if call_types.is_outgoing(call_type):
@@ -403,7 +402,7 @@ class PersonThread(QWidget):
             return row
         note = QLabel(f"{kind} · {clock}")
         if entry.unseen:
-            note.setStyleSheet(_UNSEEN_STYLE)
+            note.setProperty(_UNSEEN, True)
         note.setAlignment(Qt.AlignmentFlag.AlignCenter)
         return note
 

@@ -7,13 +7,12 @@ import sqlite3
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from PySide6.QtCore import QDate, Qt
-from PySide6.QtGui import QFont
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox,
-    QComboBox,
-    QDateEdit,
+    QAbstractItemView,
+    QButtonGroup,
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -27,13 +26,29 @@ from PySide6.QtWidgets import (
 
 from fritz_callhistory.db.repository import SyncStateRepository
 from fritz_callhistory.fritz import call_types
+from fritz_callhistory.gui import theme
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.gui.backup_panel import BackupPanel
 from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
 from fritz_callhistory.gui.main_layout import MainLayout
 from fritz_callhistory.gui.models import install_debounced_search
-from fritz_callhistory.gui.running_call import RunningCallDisplay
+from fritz_callhistory.gui.person_list import (
+    ROW_ROLE,
+    PersonRow,
+    PersonRowDelegate,
+    detail_text,
+    format_when,
+    kind_of,
+)
 from fritz_callhistory.gui.person_thread import PersonThread
+from fritz_callhistory.gui.running_call import RunningCallDisplay
+from fritz_callhistory.gui.widgets import (
+    FlowLayout,
+    SegmentedControl,
+    date_value,
+    optional_date_edit,
+    set_date_value,
+)
 from fritz_callhistory.gui.phonebook_view import PhonebookTab
 from fritz_callhistory.sync.box_gateway import BoxGateway
 from fritz_callhistory.sync.caller_directory import CallerDirectory
@@ -50,6 +65,8 @@ from fritz_callhistory.sync.telefonbuch import Telefonbuch
 _KEY_ROLE = Qt.ItemDataRole.UserRole
 
 _KINDS = [("Alle", "all"), ("Neu", "new"), ("Verpasst", "missed"), ("AB", "voicemail")]
+_MODES = [("Personen", "people"), ("Chronik", "chronicle")]
+_SIDEBAR_WIDTH = 330
 # (Beschriftung, Tage zurück ab heute; None = unbegrenzt, 0 = nur heute, "yesterday" = gestern)
 _QUICK_RANGES = [
     ("Alles", None),
@@ -72,68 +89,119 @@ class PeopleLayout(MainLayout):
         super().__init__()
         self._conn = connection
         self._people_list = QListWidget()
-        self._people_list.setMinimumWidth(260)
+        self._people_list.setObjectName("peopleList")
+        self._people_list.setItemDelegate(PersonRowDelegate(self._people_list))
+        self._people_list.setFrameShape(QFrame.Shape.NoFrame)
+        self._people_list.setMouseTracking(True)
+        self._people_list.setUniformItemSizes(True)
+        self._people_list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self._people_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._chronicle_mode = False
         self._building_filters = False
         self._filter = HistoryFilter()
 
         self.search_edit = QLineEdit()
-        self.search_edit.setPlaceholderText("Name oder Nummer suchen …")
+        self.search_edit.setPlaceholderText("Name oder Nummer")
         self.search_edit.setClearButtonEnabled(True)
+        self.search_edit.addAction(
+            theme.icon("search", "muted"), QLineEdit.ActionPosition.LeadingPosition
+        )
         self._search_timer = install_debounced_search(self.search_edit, self._on_filter_changed)
-        self.kind_combo = QComboBox()
-        for label, value in _KINDS:
-            self.kind_combo.addItem(label, value)
-        self.quick_combo = QComboBox()
+        self.mode_seg = SegmentedControl(_MODES)
+        self.mode_seg.value_changed.connect(
+            lambda value: self._on_mode_toggled(value == "chronicle")
+        )
+        self.kind_seg = SegmentedControl(_KINDS)
+        self.kind_seg.value_changed.connect(lambda _value: self._on_filter_changed())
+        self._quick_group = QButtonGroup(self)
+        self._quick_buttons: list[tuple[QPushButton, object]] = []
+        quick_row = QWidget()
+        quick_flow = FlowLayout(quick_row, spacing=6)
         for label, value in _QUICK_RANGES:
-            self.quick_combo.addItem(label, value)
-        self.from_check = QCheckBox("Von")
-        self.from_edit = QDateEdit(QDate.currentDate())
-        self.to_check = QCheckBox("Bis")
-        self.to_edit = QDateEdit(QDate.currentDate())
-        for edit in (self.from_edit, self.to_edit):
-            edit.setCalendarPopup(True)
-            edit.setDisplayFormat("dd.MM.yyyy")
-            edit.setEnabled(False)
-        self.from_check.toggled.connect(self.from_edit.setEnabled)
-        self.to_check.toggled.connect(self.to_edit.setEnabled)
-        self.mode_button = QPushButton("Chronik")
-        self.mode_button.setCheckable(True)
-        self.mode_button.toggled.connect(self._on_mode_toggled)
-        self.filter_hint = QLabel("Filter aktiv")
-        self.reset_button = QPushButton("Alle Filter zurücksetzen")
-        self.reset_button.clicked.connect(self.reset_filters)
-        self.mark_all_seen_button = QPushButton("Alle als gesehen markieren")
-        self.mark_all_seen_button.clicked.connect(self.mark_all_seen)
-        self.kind_combo.currentIndexChanged.connect(lambda _: self._on_filter_changed())
-        self.quick_combo.activated.connect(self._on_quick_chosen)
-        for widget in (self.from_check, self.to_check):
-            widget.toggled.connect(lambda _: self._on_dates_edited())
+            chip = QPushButton(label)
+            chip.setCheckable(True)
+            chip.setProperty("chip", True)
+            chip.setCursor(Qt.CursorShape.PointingHandCursor)
+            chip.clicked.connect(lambda _=False, v=value: self._on_quick_chosen(v))
+            self._quick_group.addButton(chip)
+            self._quick_buttons.append((chip, value))
+            quick_flow.addWidget(chip)
+        self._quick_buttons[0][0].setChecked(True)
+        self.from_edit = optional_date_edit()
+        self.from_edit.setToolTip("Von")
+        self.to_edit = optional_date_edit()
+        self.to_edit.setToolTip("Bis")
         for edit in (self.from_edit, self.to_edit):
             edit.dateChanged.connect(lambda _: self._on_dates_edited())
-
-        sidebar = QWidget()
-        sidebar.setMinimumWidth(260)
-        sidebar.setMaximumWidth(380)
-        side = QVBoxLayout(sidebar)
-        side.addWidget(self.search_edit)
-        top = QHBoxLayout()
-        top.addWidget(self.kind_combo)
-        top.addWidget(self.mode_button)
-        side.addLayout(top)
-        side.addWidget(self.quick_combo)
-        dates = QHBoxLayout()
-        for widget in (self.from_check, self.from_edit, self.to_check, self.to_edit):
-            dates.addWidget(widget)
-        side.addLayout(dates)
-        hint = QHBoxLayout()
-        hint.addWidget(self.filter_hint)
-        hint.addWidget(self.reset_button)
-        side.addLayout(hint)
-        side.addWidget(self.mark_all_seen_button)
-        self.new_contact_button = QPushButton("+ Kontakt")
+        self.filter_hint = QLabel("Filter aktiv")
+        self.filter_hint.setProperty("role", "small")
+        self.reset_button = QPushButton("Alle Filter zurücksetzen")
+        self.reset_button.setProperty("variant", "ghost")
+        self.reset_button.setProperty("size", "small")
+        self.reset_button.clicked.connect(self.reset_filters)
+        self.mark_all_seen_button = QPushButton("Alle als gesehen markieren")
+        self.mark_all_seen_button.setProperty("variant", "ghost")
+        self.mark_all_seen_button.setProperty("size", "small")
+        self.mark_all_seen_button.clicked.connect(self.mark_all_seen)
+        self.new_contact_button = QPushButton("Kontakt")
+        self.new_contact_button.setIcon(theme.icon("plus", "accent-fg"))
+        self.new_contact_button.setProperty("variant", "primary")
         self.new_contact_button.clicked.connect(self._on_new_contact_clicked)
-        side.addWidget(self.new_contact_button)
+
+        brand_icon = QLabel()
+        brand_icon.setPixmap(theme.icon_pixmap("phone", "fg", 16))
+        brand = QLabel("Anrufverlauf")
+        brand.setProperty("role", "brand")
+        brand_row = QHBoxLayout()
+        brand_row.setSpacing(8)
+        brand_row.addWidget(brand_icon)
+        brand_row.addWidget(brand, 1)
+        brand_row.addWidget(self.new_contact_button)
+
+        dates = QHBoxLayout()
+        dates.setSpacing(6)
+        dash = QLabel("–")
+        dash.setProperty("role", "muted")
+        dates.addWidget(self.from_edit, 1)
+        dates.addWidget(dash)
+        dates.addWidget(self.to_edit, 1)
+
+        self._filter_row = QWidget()
+        hint = QHBoxLayout(self._filter_row)
+        hint.setContentsMargins(0, 0, 0, 0)
+        hint.addWidget(self.filter_hint)
+        hint.addStretch(1)
+        hint.addWidget(self.reset_button)
+        self._seen_row = QWidget()
+        seen = QHBoxLayout(self._seen_row)
+        seen.setContentsMargins(0, 0, 0, 0)
+        seen.addStretch(1)
+        seen.addWidget(self.mark_all_seen_button)
+
+        top = QWidget()
+        top.setObjectName("sidebarTop")
+        top_box = QVBoxLayout(top)
+        top_box.setContentsMargins(12, 12, 12, 12)
+        top_box.setSpacing(10)
+        top_box.addLayout(brand_row)
+        top_box.addWidget(self.search_edit)
+        top_box.addWidget(self.mode_seg)
+        top_box.addWidget(self.kind_seg)
+        range_box = QVBoxLayout()
+        range_box.setSpacing(6)
+        range_box.addWidget(quick_row)
+        range_box.addLayout(dates)
+        top_box.addLayout(range_box)
+        top_box.addWidget(self._filter_row)
+        top_box.addWidget(self._seen_row)
+
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(_SIDEBAR_WIDTH)
+        side = QVBoxLayout(sidebar)
+        side.setContentsMargins(0, 0, 1, 0)
+        side.setSpacing(0)
+        side.addWidget(top)
         side.addWidget(self._people_list, 1)
         self._placeholder = QLabel("Person links auswählen.")
         self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -167,18 +235,28 @@ class PeopleLayout(MainLayout):
         self._backup_dialog = QDialog(self)
         self._backup_dialog.setWindowTitle("Sicherung & Import")
         QVBoxLayout(self._backup_dialog).addWidget(self._backup_panel)
-        self.backup_button = QPushButton("Sicherung & Import …")
+        self.backup_button = QPushButton("Sicherung && Import")
+        self.backup_button.setIcon(theme.icon("archive", "muted"))
+        self.backup_button.setProperty("variant", "ghost")
+        self.backup_button.setProperty("size", "small")
         self.backup_button.clicked.connect(self._backup_dialog.show)
-        status = QHBoxLayout()
+        status_strip = QFrame()
+        status_strip.setObjectName("statusStrip")
+        status = QHBoxLayout(status_strip)
+        status.setContentsMargins(14, 4, 14, 4)
         status.addStretch(1)
         status.addWidget(self.backup_button)
 
         body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
         body.addWidget(sidebar)
         body.addWidget(self._right, 1)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
         layout.addLayout(body, 1)
-        layout.addLayout(status)
+        layout.addWidget(status_strip)
 
         # Schwebende Karte unten rechts, solange ein Anruf läuft.
         self._running_call = RunningCallDisplay(connection, floating=True)
@@ -193,15 +271,14 @@ class PeopleLayout(MainLayout):
     def _current_filter(self) -> HistoryFilter:
         return HistoryFilter(
             search=self.search_edit.text().strip(),
-            date_from=self.from_edit.date().toPython() if self.from_check.isChecked() else None,
-            date_to=self.to_edit.date().toPython() if self.to_check.isChecked() else None,
-            kind=self.kind_combo.currentData(),
+            date_from=date_value(self.from_edit),
+            date_to=date_value(self.to_edit),
+            kind=self.kind_seg.value(),
         )
 
     def _sync_filter_widgets(self) -> None:
         self._filter = self._current_filter()
-        self.filter_hint.setVisible(self._filter.is_active)
-        self.reset_button.setVisible(self._filter.is_active)
+        self._filter_row.setVisible(self._filter.is_active)
         self._thread.set_filter(self._filter)
 
     def _on_filter_changed(self) -> None:
@@ -213,26 +290,34 @@ class PeopleLayout(MainLayout):
     def _on_dates_edited(self) -> None:
         if self._building_filters:
             return
-        self.quick_combo.setCurrentIndex(0)
+        self._check_quick(None if self._has_dates() else "all")
         self._on_filter_changed()
 
-    def _on_quick_chosen(self, _index: int) -> None:
-        value = self.quick_combo.currentData()
+    def _has_dates(self) -> bool:
+        return date_value(self.from_edit) is not None or date_value(self.to_edit) is not None
+
+    def _check_quick(self, value: object) -> None:
+        """Markiert den Chip zum Zeitraum; "all" = "Alles", None = keiner (eigener Zeitraum)."""
+        self._quick_group.setExclusive(False)
+        for chip, chip_value in self._quick_buttons:
+            chip.setChecked(chip_value == value if value != "all" else chip_value is None)
+        self._quick_group.setExclusive(True)
+
+    def _on_quick_chosen(self, value: object) -> None:
         today = date.today()
         self._building_filters = True
         try:
             if value is None:
-                self.from_check.setChecked(False)
-                self.to_check.setChecked(False)
+                set_date_value(self.from_edit, None)
+                set_date_value(self.to_edit, None)
             else:
                 start = today - timedelta(days=1 if value == "yesterday" else value)
                 end = start if value == "yesterday" or value == 0 else today
-                self.from_check.setChecked(True)
-                self.to_check.setChecked(True)
-                self.from_edit.setDate(QDate(start.year, start.month, start.day))
-                self.to_edit.setDate(QDate(end.year, end.month, end.day))
+                set_date_value(self.from_edit, start)
+                set_date_value(self.to_edit, end)
         finally:
             self._building_filters = False
+        self._check_quick(value if value is not None else "all")
         self._on_filter_changed()
 
     def reset_filters(self) -> None:
@@ -250,16 +335,10 @@ class PeopleLayout(MainLayout):
         self._building_filters = True
         try:
             self.search_edit.setText(state.get("search", ""))
-            self.kind_combo.setCurrentIndex(max(0, self.kind_combo.findData(state.get("kind"))))
-            for flag, edit, key in (
-                (self.from_check, self.from_edit, "date_from"),
-                (self.to_check, self.to_edit, "date_to"),
-            ):
-                value = state.get(key)
-                flag.setChecked(value is not None)
-                if value is not None:
-                    edit.setDate(QDate(value.year, value.month, value.day))
-            self.quick_combo.setCurrentIndex(0)
+            self.kind_seg.set_value(state.get("kind") or "all")
+            set_date_value(self.from_edit, state.get("date_from"))
+            set_date_value(self.to_edit, state.get("date_to"))
+            self._check_quick(None if self._has_dates() else "all")
         finally:
             self._building_filters = False
         self._search_timer.stop()
@@ -291,6 +370,7 @@ class PeopleLayout(MainLayout):
 
     @staticmethod
     def _describe(person: PersonSummary) -> str:
+        """Schlichter Text der Zeile (Barrierefreiheit/Tests); gezeichnet wird PersonRow."""
         what = (
             "Anrufbeantworter"
             if person.last_call_type is None
@@ -302,6 +382,17 @@ class PeopleLayout(MainLayout):
             when = person.last_activity
         badge = f"  ({person.unseen_count} neu)" if person.unseen_count else ""
         return f"{person.label}{badge}\n{what} · {when}"
+
+    @staticmethod
+    def _person_row(person: PersonSummary) -> PersonRow:
+        return PersonRow(
+            name=person.label,
+            kind=kind_of(person.last_call_type),
+            detail=detail_text(person.last_call_type, person.last_duration_seconds),
+            when=format_when(person.last_activity),
+            badge=person.unseen_count,
+            unseen=person.unseen_count > 0,
+        )
 
     def _on_current_changed(self, current: QListWidgetItem | None, _previous) -> None:
         if current is None:
@@ -330,10 +421,7 @@ class PeopleLayout(MainLayout):
             for person in people(self._conn, self._filter):
                 item = QListWidgetItem(self._describe(person))
                 item.setData(_KEY_ROLE, person.key)
-                if person.unseen_count:
-                    bold = QFont()
-                    bold.setBold(True)
-                    item.setFont(bold)
+                item.setData(ROW_ROLE, self._person_row(person))
                 self._people_list.addItem(item)
                 if person.key == selected:
                     self._people_list.setCurrentItem(item)
@@ -343,11 +431,9 @@ class PeopleLayout(MainLayout):
 
     def _update_unseen_counts(self) -> None:
         missed, voicemails = unseen_totals(self._conn)
-        new_index = self.kind_combo.findData("new")
-        self.kind_combo.setItemText(
-            new_index, f"Neu ({missed + voicemails})" if missed + voicemails else "Neu"
-        )
+        self.kind_seg.set_badge("new", missed + voicemails)
         self.mark_all_seen_button.setEnabled(missed > 0)
+        self._seen_row.setVisible(missed > 0)
         self.unseen_counts_changed.emit(missed, voicemails)
 
     def _fill_chronicle(self, selected: str | None) -> None:
@@ -365,10 +451,17 @@ class PeopleLayout(MainLayout):
             label = labels.get(entry.person_key, entry.number)
             item = QListWidgetItem(f"{label}\n{what} · {when}")
             item.setData(_KEY_ROLE, entry.person_key)
-            if entry.unseen:
-                bold = QFont()
-                bold.setBold(True)
-                item.setFont(bold)
+            item.setData(
+                ROW_ROLE,
+                PersonRow(
+                    name=label,
+                    kind=kind_of(entry.call_type),
+                    detail=detail_text(entry.call_type, entry.duration_seconds),
+                    when=format_when(entry.date),
+                    unseen=entry.unseen,
+                    chronicle=True,
+                ),
+            )
             self._people_list.addItem(item)
             if entry.person_key == selected and self._people_list.currentItem() is None:
                 self._people_list.setCurrentItem(item)

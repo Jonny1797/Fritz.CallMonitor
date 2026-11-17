@@ -104,6 +104,7 @@ class MainWindow(QMainWindow):
         self._connection = connection
         self._layout = self._build_layout(config.layout)
         self._central_box = QVBoxLayout()
+        self._central_box.setContentsMargins(0, 0, 0, 0)
         central = QWidget()
         central.setLayout(self._central_box)
         self._central_box.addWidget(self._layout)

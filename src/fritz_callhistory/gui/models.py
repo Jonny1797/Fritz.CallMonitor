@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt, QTimer
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QHeaderView, QLineEdit, QMenu, QTableView, QWidget
 
 from fritz_callhistory.db.repository import (
@@ -19,6 +19,7 @@ from fritz_callhistory.db.repository import (
     VoicemailMessageRecord,
 )
 from fritz_callhistory.fritz.call_types import counterparty_number, is_missed
+from fritz_callhistory.gui import theme
 from fritz_callhistory.fritz.call_types import display as call_type_display
 from fritz_callhistory.gui.live_calls import LiveCall
 from fritz_callhistory.sync.caller_directory import CallerIdentity
@@ -276,7 +277,7 @@ class TableModel(QAbstractTableModel):
                 font = QFont()
                 font.setBold(True)
                 return font
-            return QColor(Qt.GlobalColor.red)
+            return theme.color("missed")
         if role != Qt.ItemDataRole.DisplayRole:
             return None
         return self._columns[index.column()].display(row)

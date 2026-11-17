@@ -2017,7 +2017,6 @@ def test_people_sidebar_search_and_date_narrow_whole_list(qtbot, connection):
     assert len(_sidebar_labels(window)) == 1
 
     layout.reset_filters()
-    layout.from_check.setChecked(True)
     layout.from_edit.setDate(QDate(2026, 11, 8))
     assert len(_sidebar_labels(window)) == 1
     assert layout.reset_button.isVisibleTo(layout)
@@ -2032,7 +2031,7 @@ def test_people_sidebar_kind_filter_missed_excludes_rejected(qtbot, connection):
     _store_call(connection, "+492", "2026-11-10T11:00:00", call_type=10)
     window, _gateway = _people_window(qtbot, connection)
 
-    window._layout.kind_combo.setCurrentIndex(window._layout.kind_combo.findData("missed"))
+    window._layout.kind_seg.set_value("missed")
 
     assert len(_sidebar_labels(window)) == 1
 
@@ -2044,7 +2043,7 @@ def test_people_chronicle_lists_entries_and_click_opens_person(qtbot, connection
     window, _gateway = _people_window(qtbot, connection)
     layout = window._layout
 
-    layout.mode_button.setChecked(True)
+    layout.mode_seg.set_value("chronicle")
     assert layout._people_list.count() == 3
     layout._people_list.setCurrentRow(2)
 
@@ -2056,7 +2055,6 @@ def test_filter_survives_layout_switch_both_ways(qtbot, connection):
     window, _gateway = _people_window(qtbot, connection)
     layout = window._layout
     layout.search_edit.setText("0171")
-    layout.from_check.setChecked(True)
     layout.from_edit.setDate(QDate(2026, 11, 8))
 
     window._apply_settings_change(Config(layout="classic"))
@@ -2074,7 +2072,6 @@ def test_people_thread_respects_date_range_and_shows_reset(qtbot, connection):
     window, _gateway = _people_window(qtbot, connection)
     layout = window._layout
     layout._people_list.setCurrentRow(0)
-    layout.from_check.setChecked(True)
     layout.from_edit.setDate(QDate(2026, 11, 8))
     thread = layout._thread
 
@@ -2465,7 +2462,7 @@ def test_people_plus_contact_button_creates_contact_and_opens_it(qtbot, connecti
     window, _gateway = _people_window(qtbot, connection)
     _fill_contact_dialog(mocker, name="Carla", numbers=["+49401234567"])
 
-    [button] = _buttons(window._layout, "+ Kontakt")
+    button = window._layout.new_contact_button
     button.click()
 
     assert _contact_names(connection) == ["Carla"]

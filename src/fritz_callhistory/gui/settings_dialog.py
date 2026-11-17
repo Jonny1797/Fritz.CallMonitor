@@ -84,7 +84,7 @@ class SettingsDialog(QDialog):
         self._manual_ids_edit.setVisible(False)
         self._manual_ids_error_label = QLabel("")
         self._manual_ids_error_label.setWordWrap(True)
-        self._manual_ids_error_label.setStyleSheet("color: red;")
+        self._manual_ids_error_label.setProperty("role", "error")
         self._manual_ids_error_label.setVisible(False)
 
         phonebook_box = QGroupBox("Telefonbücher")

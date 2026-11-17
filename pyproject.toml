@@ -32,7 +32,7 @@ fallback_version = "0.0.0"
 where = ["src"]
 
 [tool.setuptools.package-data]
-fritz_callhistory = ["py.typed", "assets/*", "db/migrations/*.sql"]
+fritz_callhistory = ["py.typed", "assets/*", "assets/fonts/*", "db/migrations/*.sql"]
 
 [tool.uv]
 # Editable-Install neu bauen, wenn sich Commit oder Tags ändern - sonst bleibt die Version veraltet.

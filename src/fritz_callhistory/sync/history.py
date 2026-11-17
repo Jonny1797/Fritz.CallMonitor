@@ -100,6 +100,8 @@ class PersonSummary:
     last_activity: str = ""
     # Anruftyp der letzten Aktivität; None, wenn es ein Anrufbeantworter war.
     last_call_type: int | None = None
+    # Dauer der letzten Aktivität in Sekunden (Anruf oder Nachricht); None, wenn unbekannt.
+    last_duration_seconds: int | None = None
     unseen_count: int = 0
 
 
@@ -116,11 +118,12 @@ def people(
     rows = connection.execute(
         """
         SELECT contacts.primary_number AS number, calls.call_date AS date,
-               calls.call_type AS call_type, 0 AS is_new
+               calls.call_type AS call_type, calls.duration_seconds AS duration, 0 AS is_new
         FROM calls JOIN contacts ON contacts.id = calls.contact_id
         WHERE calls.call_type NOT IN (?, ?)
         UNION ALL
-        SELECT caller_number, message_date, NULL, is_new FROM voicemail_messages
+        SELECT caller_number, message_date, NULL, duration_seconds, is_new
+        FROM voicemail_messages
         """,
         (CallType.ACTIVE_INCOMING, CallType.ACTIVE_OUTGOING),
     ).fetchall()
@@ -151,6 +154,7 @@ def people(
         if row["date"] > person.last_activity:
             person.last_activity = row["date"]
             person.last_call_type = row["call_type"]
+            person.last_duration_seconds = row["duration"]
     return sorted(persons.values(), key=lambda p: p.last_activity, reverse=True)
 
 

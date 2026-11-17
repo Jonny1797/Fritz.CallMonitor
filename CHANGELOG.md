@@ -75,6 +75,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- New look, taken from the UI mockup: one colour scheme for the whole app (light or dark,
+  following the system), the IBM Plex fonts (bundled), and rounded, thin-bordered buttons,
+  inputs and switches. The "Personen" sidebar is redesigned: an accent "+ Kontakt" button,
+  search with an icon, "Personen | Chronik" and "Alle | Neu | Verpasst | AB" switches with a
+  count badge, date chips, and date fields that can stay empty ("tt.mm.jjjj"). Each person
+  shows an avatar with initials, the last activity with a coloured icon and its duration, the
+  time and a badge for unseen entries. "Filter aktiv" and "Alle als gesehen markieren" only
+  appear when they apply. New missed calls are marked in the theme's red, unseen entries in
+  the history get an accent ring instead of an orange frame, and the running call uses the
+  theme's colours.
 - Release pipeline: the build fails if the built version differs from the tag, and every Release
   publishes a `SHA256SUMS` file (also mirrored to Forgejo).
 - The app version is now derived from the git tag (setuptools-scm) instead of `pyproject.toml`;

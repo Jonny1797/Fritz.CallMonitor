@@ -49,11 +49,8 @@ class RunningCallDisplay(QFrame):
         self._now_provider = now_provider
         self._calls: dict[str, _Running] = {}
         self.setObjectName("runningCall")
-        radius = "10px" if floating else "0"
-        self.setStyleSheet(
-            f"#runningCall {{ background: #2e7d32; border-radius: {radius}; }}"
-            "#runningCall QLabel { color: white; }"
-        )
+        # Aussehen kommt aus dem Theme (#runningCall, Eigenschaft "floating").
+        self.setProperty("floating", floating)
         self.label = QLabel()
         self.state_label = QLabel()
         self.duration_label = QLabel()
