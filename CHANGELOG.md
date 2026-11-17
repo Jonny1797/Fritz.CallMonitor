@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The window no longer has a menu bar or status bar. "Drei Spalten" shows a header bar and
+  "Personen" a bottom strip with the connection state to the Fritz!Box (green dot when connected),
+  "Stand HH:MM" of the last sync, an "Aktualisieren" button (also F5) and a menu button with
+  "Einstellungen…", "Zugangsdaten ändern…", "Nach Updates suchen…" and "Über…". Sync results,
+  sync errors and dial feedback appear there as short messages. The Telefonbuch import and export
+  are reached only through "Sicherung & Import".
 - New "Sicherung & Import" area (a section in "Drei Spalten", a dialog opened from the bottom of
   "Personen"). "Jetzt sichern …" saves a complete copy of your local data (calls, voicemails,
   Telefonbuch) to a file you choose, named `anrufverlauf-<date>.sqlite` by default, while the

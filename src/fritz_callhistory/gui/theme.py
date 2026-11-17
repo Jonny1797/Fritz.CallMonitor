@@ -86,6 +86,7 @@ _ICONS = {
     '0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
     "list": '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
     "calendar": '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
 }
 
 
@@ -295,6 +296,17 @@ QLabel[role="error"] {{ color: {t["missed"]}; }}
 #peopleList {{ background: {t["surface-2"]}; border: 0; outline: none; }}
 #statusStrip {{ background: {t["surface-2"]}; border-top: 1px solid {t["line"]}; }}
 #statusStrip QLabel {{ color: {t["muted"]}; font-size: 12px; }}
+
+/* Kopfleiste ("Drei Spalten") und Statusleiste ("Personen"): Verbindung, Stand, Menü */
+#headerBar {{ background: {t["surface-2"]}; border-bottom: 1px solid {t["line"]}; }}
+#headerBar QLabel {{ color: {t["muted"]}; font-size: 12px; }}
+#headerBar QLabel[role="brand"] {{ color: {t["fg"]}; font-size: 14px; }}
+#connectionDot {{ background: {t["muted"]}; border-radius: 4px; }}
+#connectionDot[state="ok"] {{ background: {t["live"]}; }}
+#connectionDot[state="error"] {{ background: {t["missed"]}; }}
+#chromeMenuButton {{ border: 1px solid transparent; border-radius: 6px; padding: 4px; }}
+#chromeMenuButton:hover {{ background: {t["surface"]}; border-color: {t["line"]}; }}
+#chromeMenuButton::menu-indicator {{ image: none; }}
 """
 
 

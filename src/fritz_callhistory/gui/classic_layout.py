@@ -25,6 +25,7 @@ from fritz_callhistory.gui.models import focus_search_if_supported
 from fritz_callhistory.gui.phonebook_view import PhonebookTab
 from fritz_callhistory.gui.running_call import RunningCallDisplay
 from fritz_callhistory.gui.voicemail_view import VoicemailView
+from fritz_callhistory.gui.window_chrome import ChromeBar
 from fritz_callhistory.sync.box_gateway import BoxGateway
 
 
@@ -119,6 +120,9 @@ class ClassicLayout(MainLayout):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.chrome = ChromeBar(header=True)
+        layout.addWidget(self.chrome)
         layout.addWidget(self._running_call)
         layout.addWidget(body, 1)
 
@@ -147,6 +151,9 @@ class ClassicLayout(MainLayout):
 
     def _backup_panel_import_availability(self, available: bool) -> None:
         self._backup_panel.set_import_from_box_enabled(available)
+
+    def refresh_import_from_box_enabled(self) -> None:
+        self._backup_panel.set_import_from_box_enabled(self._phonebook_tab.can_import_from_box)
 
     # MainLayout
     def reload(self) -> None:
