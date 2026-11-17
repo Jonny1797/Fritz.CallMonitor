@@ -34,7 +34,7 @@ def test_toggling_gruppieren_switches_to_contacts_view_and_reloads(qtbot, connec
 
     assert tab._stack.currentWidget() is tab.contacts_view
     assert tab.contacts_view._contact_model.rowCount() == 1
-    assert tab._group_toggle.text() == "Gruppierung aufheben"
+    assert tab._filter_bar.group_check.isChecked()
 
 
 def test_untoggling_gruppieren_shows_all_calls_view_again(qtbot, connection):
@@ -45,7 +45,7 @@ def test_untoggling_gruppieren_shows_all_calls_view_again(qtbot, connection):
     tab._set_grouped(False)
 
     assert tab._stack.currentWidget() is tab.all_calls_view
-    assert tab._group_toggle.text() == "Nach Person gruppieren"
+    assert not tab._filter_bar.group_check.isChecked()
 
 
 def test_selecting_from_all_calls_switches_to_grouped_mode_and_selects_contact(qtbot, connection):
@@ -74,7 +74,7 @@ def test_double_clicking_all_calls_row_switches_to_grouped_mode(qtbot, connectio
     qtbot.addWidget(tab)
     tab.all_calls_view.reload()
 
-    tab.all_calls_view._table.doubleClicked.emit(tab.all_calls_view._model.index(0, 2))
+    tab.all_calls_view._list.itemDoubleClicked.emit(tab.all_calls_view._list.item(0))
 
     assert tab._grouped
     assert "Max Mustermann" in tab.contacts_view._detail._title_label.text()
@@ -89,7 +89,7 @@ def test_single_click_on_all_calls_row_does_not_switch_mode(qtbot, connection):
     qtbot.addWidget(tab)
     tab.all_calls_view.reload()
 
-    tab.all_calls_view._table.clicked.emit(tab.all_calls_view._model.index(0, 2))
+    tab.all_calls_view._list.itemClicked.emit(tab.all_calls_view._list.item(0))
 
     assert not tab._grouped
 
@@ -135,7 +135,7 @@ def test_typing_search_in_all_calls_view_mirrors_to_contacts_view(qtbot, connect
     tab = CallsTab(connection)
     qtbot.addWidget(tab)
 
-    tab.all_calls_view._search_edit.setText("Bertha")
+    tab.all_calls_view.filter_bar.search_edit.setText("Bertha")
 
     assert tab.contacts_view._search_edit.text() == "Bertha"
 
@@ -146,7 +146,7 @@ def test_typing_search_in_contacts_view_mirrors_to_all_calls_view(qtbot, connect
 
     tab.contacts_view._search_edit.setText("+4922")
 
-    assert tab.all_calls_view._search_edit.text() == "+4922"
+    assert tab.all_calls_view.filter_bar.search_edit.text() == "+4922"
 
 
 def test_mirrored_search_is_applied_when_switching_to_grouped_view(qtbot, connection):
@@ -158,7 +158,7 @@ def test_mirrored_search_is_applied_when_switching_to_grouped_view(qtbot, connec
     tab = CallsTab(connection)
     qtbot.addWidget(tab)
 
-    tab.all_calls_view._search_edit.setText("Bertha")
+    tab.all_calls_view.filter_bar.search_edit.setText("Bertha")
     tab._set_grouped(True)
 
     assert tab.contacts_view._contact_model.rowCount() == 1
@@ -180,7 +180,7 @@ def test_mirrored_search_is_applied_when_switching_to_flat_view(qtbot, connectio
     tab.contacts_view._search_edit.setText("Max")
     tab._set_grouped(False)
 
-    assert tab.all_calls_view._model.rowCount() == 1
+    assert tab.all_calls_view._list.count() == 1
 
 
 def test_double_clicking_all_calls_row_clears_mirrored_search_in_both_views(qtbot, connection):
@@ -192,12 +192,12 @@ def test_double_clicking_all_calls_row_clears_mirrored_search_in_both_views(qtbo
     tab = CallsTab(connection)
     qtbot.addWidget(tab)
     tab.all_calls_view.reload()
-    tab.all_calls_view._search_edit.setText("Max")
+    tab.all_calls_view.filter_bar.search_edit.setText("Max")
 
-    tab.all_calls_view._table.doubleClicked.emit(tab.all_calls_view._model.index(0, 2))
+    tab.all_calls_view._list.itemDoubleClicked.emit(tab.all_calls_view._list.item(0))
 
     assert tab.contacts_view._search_edit.text() == ""
-    assert tab.all_calls_view._search_edit.text() == ""
+    assert tab.all_calls_view.filter_bar.search_edit.text() == ""
 
 
 def test_focus_search_delegates_to_currently_visible_page(qtbot, connection):
@@ -212,11 +212,14 @@ def test_focus_search_delegates_to_currently_visible_page(qtbot, connection):
     # waitUntil() statt einer festen Wartezeit, da die Latenz unter Last
     # (z.B. voller Testsuite) schwankt.
     tab.focus_search()
-    qtbot.waitUntil(tab.all_calls_view._search_edit.hasFocus, timeout=2000)
+    qtbot.waitUntil(tab.all_calls_view.filter_bar.search_edit.hasFocus, timeout=2000)
 
+    # Auch gruppiert sucht die eine Filterleiste (das eigene Suchfeld der Ansicht ist ausgeblendet)
     tab._set_grouped(True)
+    assert not tab.contacts_view._search_edit.isVisibleTo(tab.contacts_view)
+    tab.all_calls_view.filter_bar.search_edit.clearFocus()
     tab.focus_search()
-    qtbot.waitUntil(tab.contacts_view._search_edit.hasFocus, timeout=2000)
+    qtbot.waitUntil(tab.all_calls_view.filter_bar.search_edit.hasFocus, timeout=2000)
 
 
 def test_dial_selected_delegates_to_currently_visible_page(qtbot, connection):
@@ -227,7 +230,7 @@ def test_dial_selected_delegates_to_currently_visible_page(qtbot, connection):
     tab = CallsTab(connection)
     qtbot.addWidget(tab)
     tab.all_calls_view.reload()
-    tab.all_calls_view._table.selectRow(0)
+    tab.all_calls_view._list.setCurrentRow(0)
     received = []
     tab.call_requested.connect(received.append)
 
@@ -244,7 +247,49 @@ def test_search_does_not_bounce_back_and_forth_between_views(qtbot, connection):
     tab.all_calls_view.search_changed.connect(all_calls_changes.append)
     tab.contacts_view.search_changed.connect(contacts_changes.append)
 
-    tab.all_calls_view._search_edit.setText("Bertha")
+    tab.all_calls_view.filter_bar.search_edit.setText("Bertha")
 
     assert all_calls_changes == ["Bertha"]
     assert contacts_changes == []
+
+
+def test_group_checkbox_switches_views_and_filter_bar_stays_visible(qtbot, connection):
+    tab = CallsTab(connection)
+    qtbot.addWidget(tab)
+    tab.show()
+
+    tab._filter_bar.group_check.setChecked(True)
+
+    assert tab._grouped
+    assert tab._stack.currentWidget() is tab.contacts_view
+    assert tab._filter_bar.isVisible()
+
+    tab._filter_bar.group_check.setChecked(False)
+
+    assert not tab._grouped
+    assert tab._stack.currentWidget() is tab.all_calls_view
+
+
+def test_show_contact_checks_the_group_checkbox(qtbot, connection):
+    contact_id = ContactRepository(connection).upsert("+491234567")
+    tab = CallsTab(connection)
+    qtbot.addWidget(tab)
+
+    tab.show_contact(contact_id)
+
+    assert tab._filter_bar.group_check.isChecked()
+
+
+def test_typing_search_while_grouped_reloads_grouped_view(qtbot, connection):
+    contacts = ContactRepository(connection)
+    id_a = contacts.upsert("+491111111")
+    contacts.set_display_name(id_a, "Bertha")
+    contacts.upsert("+492222222")
+    tab = CallsTab(connection)
+    qtbot.addWidget(tab)
+    tab._set_grouped(True)
+    assert tab.contacts_view._contact_model.rowCount() == 2
+
+    tab.all_calls_view.filter_bar.search_edit.setText("Bertha")
+
+    qtbot.waitUntil(lambda: tab.contacts_view._contact_model.rowCount() == 1, timeout=2000)

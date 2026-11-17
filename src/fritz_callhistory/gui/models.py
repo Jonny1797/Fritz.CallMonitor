@@ -110,7 +110,7 @@ def _call_number_sort_key(call: CallRecord) -> str:
 
 AllCallsRow = CallWithContact | LiveCall
 
-def _all_calls_name(row: AllCallsRow) -> str:
+def all_calls_name(row: AllCallsRow) -> str:
     if isinstance(row, LiveCall):
         identity = row.identity
         return contact_display_label(
@@ -197,7 +197,7 @@ CALL_COLUMNS = _call_columns(
 
 ALL_CALLS_COLUMNS = _call_columns(
     Column("direction", "Richtung", _all_calls_direction, _all_calls_direction_key),
-    Column("name_number", "Name/Nummer", _all_calls_name, lambda r: _all_calls_name(r).lower()),
+    Column("name_number", "Name/Nummer", all_calls_name, lambda r: all_calls_name(r).lower()),
 )
 
 
