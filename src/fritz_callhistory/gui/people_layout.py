@@ -29,6 +29,7 @@ from fritz_callhistory.fritz import call_types
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.gui.main_layout import MainLayout
 from fritz_callhistory.gui.models import install_debounced_search
+from fritz_callhistory.gui.running_call import RunningCallDisplay
 from fritz_callhistory.gui.person_thread import PersonThread
 from fritz_callhistory.sync.box_gateway import BoxGateway
 from fritz_callhistory.sync.history import (
@@ -140,6 +141,11 @@ class PeopleLayout(MainLayout):
         layout = QHBoxLayout(self)
         layout.addWidget(sidebar)
         layout.addWidget(self._right, 1)
+
+        # Schwebende Karte unten rechts, solange ein Anruf läuft.
+        self._running_call = RunningCallDisplay(connection, floating=True)
+        self._running_call.setParent(self)
+        self._running_call.person_requested.connect(self.show_person)
         self._sync_filter_widgets()
         self.reload()
 
@@ -329,6 +335,34 @@ class PeopleLayout(MainLayout):
             if item.data(_KEY_ROLE) == person_key:
                 self._people_list.setCurrentItem(item)
                 return
+
+    # Live calls: nur die laufende Anzeige (die Chronik zeigt gespeicherte Einträge)
+    def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
+        self._running_call.ring(connection_id, caller_number)
+        self._place_running_call()
+
+    def on_live_connected(self, connection_id: str) -> None:
+        self._running_call.connected(connection_id)
+        self._place_running_call()
+
+    def on_live_disconnected(self, connection_id: str) -> None:
+        self._running_call.disconnected(connection_id)
+        self.live_call_ended.emit()
+
+    def clear_live_calls(self) -> None:
+        self._running_call.clear()
+
+    def _place_running_call(self) -> None:
+        card = self._running_call
+        card.adjustSize()
+        card.resize(max(card.sizeHint().width(), 320), card.sizeHint().height())
+        card.move(self.width() - card.width() - 16, self.height() - card.height() - 16)
+        card.raise_()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self._running_call.isVisible():
+            self._place_running_call()
 
     # Telefonbuch-Menüs: in dieser Anordnung noch ohne Wirkung.
     def import_from_file(self) -> None:

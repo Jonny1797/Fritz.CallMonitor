@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- While a call is ringing or connected, both layouts show it prominently: a green bar across the
+  window in "Drei Spalten", a floating card at the bottom right in "Personen". It shows the
+  caller's name, the number, "Klingelt" or "Verbunden" and a duration that ticks every second,
+  whatever you have open. Clicking it opens that person. It disappears when the call ends.
 - New setting "Anordnung" under "Einstellungen…": "Drei Spalten" (the familiar tabs, still the
   default) or "Personen". "Personen" shows a sidebar of people sorted by their latest activity,
   each with their name, the type and time of the last call or voicemail; a person's several

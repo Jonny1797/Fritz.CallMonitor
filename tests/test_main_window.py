@@ -3,7 +3,7 @@ import threading
 
 import pytest
 
-from PySide6.QtCore import QDate
+from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -2245,3 +2245,72 @@ def test_classic_opening_person_clears_unseen_count_and_mark_all_seen(qtbot, con
 
     calls_tab.all_calls_view._mark_seen_button.click()
     assert calls_tab.new_missed_calls_count == 0
+
+
+# Laufende Live-Anrufe: Leiste ("Drei Spalten") bzw. Karte ("Personen")
+
+
+def _running_window(qtbot, connection, layout):
+    config = Config(layout=layout)
+    gateway = FakeGateway(config, has_credentials=True)
+    window = MainWindow(connection, config, gateway)
+    qtbot.addWidget(window)
+    return window, gateway
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_running_call_shows_ringing_then_connected_with_label(qtbot, connection, layout):
+    _contact_with_two_numbers(connection)
+    window, _gateway = _running_window(qtbot, connection, layout)
+    display = window._layout._running_call
+    assert display.isHidden()
+
+    window._layout.on_live_ring("1", "+491761111111", "")
+    assert not display.isHidden()
+    assert display.state_label.text() == "Klingelt"
+    assert "Anna" in display.label.text()
+    assert "+49 176 1111111" in display.label.text()
+    assert display.duration_label.text() == "0:00"
+
+    window._layout.on_live_connected("1")
+    assert display.state_label.text() == "Verbunden"
+    assert "Anna" in display.label.text()
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_running_call_disconnect_hides_display_and_triggers_sync(qtbot, connection, layout):
+    window, gateway = _running_window(qtbot, connection, layout)
+    window._layout.on_live_ring("1", "+491761111111", "")
+    window._layout.on_live_connected("1")
+
+    window._layout.on_live_disconnected("1")
+
+    assert window._layout._running_call.isHidden()
+    qtbot.waitUntil(lambda: gateway.count("sync") == 1, timeout=3000)
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_running_call_cleared_by_clear_live_calls(qtbot, connection, layout):
+    window, _gateway = _running_window(qtbot, connection, layout)
+    window._layout.on_live_ring("1", "+491761111111", "")
+
+    window._layout.clear_live_calls()
+
+    assert window._layout._running_call.isHidden()
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_running_call_click_opens_person(qtbot, connection, layout):
+    contact_id = _contact_with_two_numbers(connection)
+    _store_call(connection, "+491761111111", "2026-06-01T10:00:00")
+    window, _gateway = _running_window(qtbot, connection, layout)
+    window._layout.on_live_ring("1", "+491761111111", "")
+
+    with qtbot.waitSignal(window._layout._running_call.person_requested) as blocker:
+        qtbot.mouseClick(window._layout._running_call, Qt.MouseButton.LeftButton)
+
+    assert blocker.args == [f"c{contact_id}"]
+    thread = (
+        window._layout._thread if layout == "people" else window._layout._detail.thread
+    )
+    assert thread.person_key == f"c{contact_id}"

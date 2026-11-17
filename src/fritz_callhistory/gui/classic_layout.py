@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QListWidget,
     QSplitter,
+    QVBoxLayout,
+    QWidget,
     QStackedWidget,
 )
 
@@ -22,6 +24,7 @@ from fritz_callhistory.gui.detail_pane import DetailPane
 from fritz_callhistory.gui.main_layout import MainLayout
 from fritz_callhistory.gui.models import focus_search_if_supported
 from fritz_callhistory.gui.phonebook_view import PhonebookTab
+from fritz_callhistory.gui.running_call import RunningCallDisplay
 from fritz_callhistory.gui.voicemail_view import VoicemailView
 from fritz_callhistory.sync.box_gateway import BoxGateway
 
@@ -97,9 +100,20 @@ class ClassicLayout(MainLayout):
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 2)
 
-        layout = QHBoxLayout(self)
-        layout.addWidget(self._nav)
-        layout.addWidget(splitter, 1)
+        body = QWidget()
+        row = QHBoxLayout(body)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self._nav)
+        row.addWidget(splitter, 1)
+
+        # Grüne Leiste über dem ganzen Fenster, solange ein Anruf läuft.
+        self._running_call = RunningCallDisplay(connection)
+        self._running_call.person_requested.connect(self.show_person)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._running_call)
+        layout.addWidget(body, 1)
 
     # Zähler/Beschriftungen
     def _update_all_calls_tab_label(self, count: int) -> None:
@@ -121,6 +135,7 @@ class ClassicLayout(MainLayout):
     # MainLayout
     def reload(self) -> None:
         self._calls_tab.reload_contacts()
+        self._running_call.refresh_names()
         self._calls_tab.reload()
         self._voicemail_view.reload()
         self._detail.reload()
@@ -138,27 +153,30 @@ class ClassicLayout(MainLayout):
             widget.dial_selected()
 
     def show_person(self, person_key: str) -> None:
-        # Nur Telefonbuchkontakte ("c<ID>") haben hier eine Ansicht.
-        if not person_key.startswith("c") or not person_key[1:].isdigit():
-            return
         # Kann von jedem Tab aus ausgelöst werden (z.B. dem Popup bei einem
         # eingehenden Anruf) - deshalb explizit zurück auf "Alle Anrufe" wechseln.
         self._nav.setCurrentRow(0)
-        self._calls_tab.show_contact(int(person_key[1:]))
+        if person_key.startswith("c") and person_key[1:].isdigit():
+            self._calls_tab.show_contact(int(person_key[1:]))
+        self._detail.show_person(person_key)
 
     def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
         self._calls_tab.on_live_ring(connection_id, caller_number, called_number)
+        self._running_call.ring(connection_id, caller_number)
 
     def on_live_connected(self, connection_id: str) -> None:
         self._calls_tab.on_live_connected(connection_id)
+        self._running_call.connected(connection_id)
 
     def on_live_disconnected(self, connection_id: str) -> None:
+        self._running_call.disconnected(connection_id)
         self._calls_tab.on_live_disconnected(connection_id)
 
     def clear_ended_live_calls(self) -> None:
         self._calls_tab.clear_ended_live_calls()
 
     def clear_live_calls(self) -> None:
+        self._running_call.clear()
         self._calls_tab.clear_live_calls()
 
     def filter_state(self) -> dict[str, Any]:
