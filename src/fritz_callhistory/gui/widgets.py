@@ -8,7 +8,7 @@ from typing import Any
 
 from PySide6.QtCore import QDate, QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QDateEdit, QLayout, QSizePolicy, QWidget, QWidgetItem
+from PySide6.QtWidgets import QDateEdit, QLabel, QLayout, QSizePolicy, QWidget, QWidgetItem
 
 from fritz_callhistory.gui import theme
 
@@ -281,3 +281,28 @@ def date_value(edit: QDateEdit) -> date | None:
 
 def set_date_value(edit: QDateEdit, value: date | None) -> None:
     edit.setDate(_EMPTY_DATE if value is None else QDate(value.year, value.month, value.day))
+
+
+def section_title(text: str) -> QLabel:
+    """Abschnittsüberschrift (.sec-title im Mockup): 12px, Großbuchstaben, gesperrt, gedämpft."""
+    label = QLabel(text)
+    font = theme.sans_font(12, QFont.Weight.DemiBold)
+    font.setCapitalization(QFont.Capitalization.AllUppercase)
+    font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 105)
+    label.setFont(font)
+    theme.set_role(label, "muted")
+    return label
+
+
+class StatusLabel(QLabel):
+    """Kleine Statuszeile, die ohne Text nicht sichtbar ist (und keinen Abstand belegt)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWordWrap(True)
+        theme.set_role(self, "small")
+        self.hide()
+
+    def setText(self, text: str) -> None:  # noqa: N802 (Qt-Name)
+        super().setText(text)
+        self.setVisible(bool(text))

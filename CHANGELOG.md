@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   anonymous callers form one Person (the old per-number grouping, e.g. "Unbekannt", is gone).
   The filter bar applies to the grouped rows too, and selecting a row opens the Person in the
   detail pane and marks them seen.
+- The right pane of "Drei Spalten" now has the compact mockup structure: the shared person header
+  (avatar, name, numbers with type, notes, "Anrufen" buttons, "Bearbeiten" or "Als Kontakt
+  speichern"), an "Ausgewählter Anruf" panel (call type icon, bold call type, time, "Dauer" in
+  monospace, device, line and number) or, for a voicemail, a panel with "Nachricht vom <time>", the
+  player, the note that playing marks it as read on the Fritz!Box while it stays stored until you
+  delete it, and a red "Auf der Fritz!Box löschen" button (still asks for confirmation). Below,
+  "Verlauf mit <Name> (n)" lists one line per entry (unseen ones in bold) with an "anhören" button
+  on voicemails that selects and plays that message. Switching the section clears the pane, so it
+  never shows a stale person.
 - The call list in "Drei Spalten" is now made of compact one-line rows (coloured call type icon,
   unseen dot, name in bold if unseen, number in monospace with number type or "<type> · nicht im
   Telefonbuch", time and duration) with a soft accent background for unseen and selected rows;
