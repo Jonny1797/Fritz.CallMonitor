@@ -116,7 +116,7 @@ def snapshot(out: Path, layout: str, size: tuple[int, int], suffix: str = "") ->
     ).fetchone()
     if layout == "classic":
         # Wie im Mockup: in der Anrufliste die oberste Zeile (Anna Becker) gewählt.
-        window._layout._calls_tab.all_calls_view._table.selectRow(0)
+        window._layout._calls_tab.all_calls_view._list.setCurrentRow(0)
     else:
         window._layout.show_person(f"c{anna[0]}")
     if "--switch" in sys.argv:

@@ -29,6 +29,7 @@ from fritz_callhistory.fritz.exceptions import (
 )
 from fritz_callhistory.gui.all_calls_view import _LAST_SEEN_KEY
 from fritz_callhistory.sync.caller_directory import CallerDirectory
+from fritz_callhistory.gui.call_list import ROW_ROLE
 from fritz_callhistory.gui.main_window import MainWindow
 from fritz_callhistory.gui.phonebook_picker_dialog import PhonebookPickerDialog
 from fritz_callhistory.gui.phonebook_view import PhonebookTab
@@ -107,12 +108,12 @@ def test_sync_finished_clears_ended_live_calls(qtbot, connection):
     qtbot.addWidget(window)
     window._layout._calls_tab.on_live_ring("1", "030 1234567", "069987654")
     window._layout._calls_tab.on_live_disconnected("1")
-    assert window._layout._calls_tab.all_calls_view._model.rowCount() == 1
+    assert window._layout._calls_tab.all_calls_view._list.count() == 1
 
     window._sync_action.trigger()
     qtbot.waitUntil(lambda: "abgeschlossen" in window._layout.message(), timeout=3000)
 
-    assert window._layout._calls_tab.all_calls_view._model.rowCount() == 0
+    assert window._layout._calls_tab.all_calls_view._list.count() == 0
 
 
 def test_sync_action_shows_error_on_failure(qtbot, connection):
@@ -843,11 +844,11 @@ def test_focus_search_shortcuts_are_wired_to_active_tab(qtbot, connection):
     _activate(qtbot, window)
 
     window._focus_search_shortcut.activated.emit()
-    qtbot.waitUntil(window._layout._calls_tab.all_calls_view._search_edit.hasFocus, timeout=2000)
+    qtbot.waitUntil(window._layout._calls_tab.all_calls_view.filter_bar.search_edit.hasFocus, timeout=2000)
 
-    window._layout._calls_tab.all_calls_view._search_edit.clearFocus()
+    window._layout._calls_tab.all_calls_view.filter_bar.search_edit.clearFocus()
     window._focus_search_shortcut_ctrl_f.activated.emit()
-    qtbot.waitUntil(window._layout._calls_tab.all_calls_view._search_edit.hasFocus, timeout=2000)
+    qtbot.waitUntil(window._layout._calls_tab.all_calls_view.filter_bar.search_edit.hasFocus, timeout=2000)
 
 
 def test_tab_shortcuts_are_wired_to_correct_indices(qtbot, connection):
@@ -888,7 +889,7 @@ def test_ctrl_d_shortcut_is_wired_to_dial_selected_row_in_active_tab(qtbot, conn
     qtbot.addWidget(window)
     assert window._dial_selected_shortcut.key() == QKeySequence("Ctrl+D")
     window._layout._calls_tab.all_calls_view.reload()
-    window._layout._calls_tab.all_calls_view._table.selectRow(0)
+    window._layout._calls_tab.all_calls_view._list.setCurrentRow(0)
     received = []
     window._layout._calls_tab.call_requested.connect(received.append)
 
@@ -1383,7 +1384,7 @@ def test_focus_search_shortcut_on_voicemail_tab_does_nothing_and_does_not_raise(
     window._focus_search_shortcut.activated.emit()
     window._focus_search_shortcut_ctrl_f.activated.emit()
 
-    assert not window._layout._calls_tab.all_calls_view._search_edit.hasFocus()
+    assert not window._layout._calls_tab.all_calls_view.filter_bar.search_edit.hasFocus()
 
 
 def test_about_dialog_shows_name_version_repo_python_and_qt(qtbot, connection, mocker):
@@ -2061,7 +2062,7 @@ def test_classic_selecting_call_shows_person_details_and_full_history(qtbot, con
     window, _gateway = _classic_window(qtbot, connection)
     calls = window._layout._calls_tab.all_calls_view
 
-    calls._table.selectRow(1)  # ältester Anruf (Sortierung: neueste zuerst)
+    calls._list.setCurrentRow(1)  # ältester Anruf (Sortierung: neueste zuerst)
 
     detail = window._layout._detail
     assert "Eingehend" in detail.details_label.text()
@@ -2079,7 +2080,7 @@ def test_classic_anrufen_in_detail_pane_dials_through_gateway(qtbot, connection)
     _contact_with_two_numbers(connection)
     _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
     window, gateway = _classic_window(qtbot, connection)
-    window._layout._calls_tab.all_calls_view._table.selectRow(0)
+    window._layout._calls_tab.all_calls_view._list.setCurrentRow(0)
 
     [button] = _buttons(window._layout, "Privat anrufen")
     button.click()
@@ -2179,12 +2180,12 @@ def test_classic_opening_person_clears_unseen_count_and_mark_all_seen(qtbot, con
     calls_tab = window._layout._calls_tab
     assert calls_tab.new_missed_calls_count == 2
 
-    calls_tab.all_calls_view._table.selectRow(0)  # neuester Anruf: +49 891111111
+    calls_tab.all_calls_view._list.setCurrentRow(0)  # neuester Anruf: +49 891111111
 
     assert calls_tab.new_missed_calls_count == 1
     assert window._layout._nav.badge(0) == "1"
 
-    calls_tab.all_calls_view._mark_seen_button.click()
+    calls_tab.all_calls_view.filter_bar.mark_seen_button.click()
     assert calls_tab.new_missed_calls_count == 0
 
 
@@ -2431,9 +2432,8 @@ def test_contact_changes_relabel_calls_list_in_classic(qtbot, connection, mocker
 
     _thread_of(window).save_contact_button.click()
 
-    model = window._layout._calls_tab.all_calls_view._table.model()
-    texts = [str(model.index(0, c).data()) for c in range(model.columnCount())]
-    assert any("Berta" in t for t in texts)
+    view = window._layout._calls_tab.all_calls_view
+    assert view._list.item(0).data(ROW_ROLE).name == "Berta"
 
 
 # --- Sicherung & Import ---
@@ -2640,6 +2640,27 @@ def test_running_call_strip_shows_headline_and_open_button(qtbot, connection):
     assert display.headline_label.text() == "Gespräch läuft"
     assert display.open_button.text() == "Verlauf öffnen"
     assert display.open_button.isVisibleTo(display)
+
+
+def test_classic_filter_state_survives_switch_to_people_and_back(qtbot, connection):
+    from datetime import date
+
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00", call_type=2)
+    window, _gateway = _classic_window(qtbot, connection)
+    bar = window._layout._calls_tab.all_calls_view.filter_bar
+    bar.set_state(search="301", date_from=date(2026, 5, 1), date_to=date(2026, 6, 30), kind="missed")
+
+    window._apply_settings_change(Config(layout="people"))
+    people_state = window._layout.filter_state()
+    assert people_state["search"] == "301"
+    assert people_state["kind"] == "missed"
+    assert people_state["date_from"] == date(2026, 5, 1)
+
+    window._apply_settings_change(Config(layout="classic"))
+    bar = window._layout._calls_tab.all_calls_view.filter_bar
+    assert bar.search_text() == "301"
+    assert bar.kind() == "missed"
+    assert bar.date_to() == date(2026, 6, 30)
 
 
 def test_backup_section_hides_detail_pane_and_restores_it(qtbot, connection):

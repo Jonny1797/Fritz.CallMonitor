@@ -231,13 +231,13 @@ class ClassicLayout(MainLayout):
         self._calls_tab.clear_live_calls()
 
     def filter_state(self) -> dict[str, Any]:
-        # Datum/Art kennt diese Anordnung nicht; sie reicht sie nur durch, damit ein Wechsel
+        # Schlüssel, die die Anrufliste nicht kennt, reicht sie nur durch, damit ein Wechsel
         # zu "Personen" und zurück den Filter nicht verliert.
-        return {**self._passthrough_filter, "search": self._calls_tab.all_calls_view.search_text()}
+        return {**self._passthrough_filter, **self._calls_tab.all_calls_view.filter_state()}
 
     def set_filter_state(self, state: dict[str, Any]) -> None:
-        self._passthrough_filter = {k: v for k, v in state.items() if k != "search"}
-        self._calls_tab.all_calls_view.set_search_text(state.get("search", ""))
+        self._passthrough_filter = dict(state)
+        self._calls_tab.all_calls_view.set_filter_state(state)
 
     @property
     def can_import_from_box(self) -> bool:

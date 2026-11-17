@@ -410,6 +410,8 @@ QSplitter#mainSplitter::handle {{ background: {t["line"]}; }}
 #sidebar {{ background: {t["surface-2"]}; border-right: 1px solid {t["line"]}; }}
 #sidebarTop {{ border-bottom: 1px solid {t["line"]}; }}
 #peopleList {{ background: {t["surface-2"]}; border: 0; outline: none; }}
+#callFilterBar {{ border-bottom: 1px solid {t["line"]}; }}
+#callList {{ background: {t["surface"]}; border: 0; outline: none; }}
 #statusStrip {{ background: {t["surface-2"]}; border-top: 1px solid {t["line"]}; }}
 #statusStrip QLabel {{ color: {t["muted"]}; font-size: 12px; }}
 

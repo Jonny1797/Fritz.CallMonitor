@@ -106,6 +106,10 @@ class GroupedContactsView(QWidget):
     def set_search_text(self, text: str) -> None:
         set_search_text_silently(self._search_edit, self._search_timer, text)
 
+    def set_search_visible(self, visible: bool) -> None:
+        """Blendet das eigene Suchfeld aus, wenn eine Filterleiste darüber die Suche übernimmt."""
+        self._search_edit.setVisible(visible)
+
     def show_contact(self, contact_id: int) -> None:
         # search_timer.stop() ist nötig: search_edit.clear() löst über
         # textChanged sonst den 250ms-Debounce-Timer aus, der 250ms später

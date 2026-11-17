@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The call list in "Drei Spalten" is now made of compact one-line rows (coloured call type icon,
+  unseen dot, name in bold if unseen, number in monospace with number type or "<type> · nicht im
+  Telefonbuch", time and duration) with a soft accent background for unseen and selected rows;
+  live calls appear as rows too. A single filter bar replaces the five-column table header
+  controls: search, empty-able from/to dates, an "Alle | Eingehend | Ausgehend | Verpasst" switch,
+  the checkboxes "Nach Person gruppieren" and "Nur ungesehene", and "Alle als gesehen markieren"
+  (shown only while there are unseen calls). An empty result shows "Keine Einträge für diese Suche
+  oder diesen Zeitraum."; the filter survives a switch to "Personen" and back.
 - Dialogs, the incoming-call popup and the running-call card now follow the theme in light and
   dark mode: the popup is a ringing card (round light-green phone icon, "Eingehender Anruf",
   name, number in monospace, primary "Kontakt anzeigen" and ghost "Schließen"; still display-only),

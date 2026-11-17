@@ -11,9 +11,8 @@ from collections.abc import Callable
 from datetime import date, datetime
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QHBoxLayout, QPushButton, QStackedWidget, QStyle, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
 
-from fritz_callhistory.gui.models import focus_search_if_supported
 from fritz_callhistory.gui.all_calls_view import AllCallsView
 from fritz_callhistory.gui.contacts_view import GroupedContactsView
 
@@ -39,40 +38,22 @@ class CallsTab(QWidget):
         )
         self.contacts_view = GroupedContactsView(connection)
 
-        # Bewusst NICHT setCheckable(True): der native "checked"-Look bleibt
-        # dauerhaft aktiv (sunken/hervorgehoben), nicht nur während des
-        # Klicks selbst - das wirkt wie permanent gedrückt. Ein
-        # QSS-Override dagegen bringt Checked/Unchecked zwar auf dieselbe
-        # Boxgröße, macht dafür aber BEIDE Zustände dauerhaft flach/umrandet
-        # statt des nativen, erhabenen Buttons wie bei den Nachbarbuttons
-        # (Heute/Alle/...) - wirkt dann wieder wie permanent gedrückt, nur
-        # in beiden Zuständen statt nur im aktiven. Deshalb stattdessen ein
-        # gewöhnlicher (nicht anschaltbarer) Button, dessen "gedrückt"-Optik
-        # rein transient beim tatsächlichen Klick erscheint; der
-        # Gruppierungs-Status selbst wird in self._grouped gehalten und nur
-        # über den Labeltext sichtbar gemacht (siehe _set_grouped).
-        self._group_toggle = QPushButton("Nach Person gruppieren")
-        self._group_toggle.clicked.connect(self._toggle_grouped)
+        # Die eine Filterleiste liegt über beiden Ansichten, damit "Nach Person gruppieren"
+        # auch in der gruppierten Ansicht erreichbar bleibt.
+        self._filter_bar = self.all_calls_view.filter_bar
+        self._filter_bar.group_toggled.connect(self._set_grouped)
+        self._filter_bar.filter_changed.connect(self._on_filter_changed)
+        self.contacts_view.set_search_visible(False)
         self._grouped = False
 
         self._stack = QStackedWidget()
         self._stack.addWidget(self.all_calls_view)
         self._stack.addWidget(self.contacts_view)
 
-        # Anders als AllCallsView/GroupedContactsView (eigene Widgets mit
-        # eigenem QVBoxLayout(self), die dadurch eine zweite, gestapelte
-        # Standardmarge zum Fensterrand beitragen) ist toggle_row nur ein
-        # verschachteltes QHBoxLayout ohne eigene Marge - ohne diese
-        # Angleichung wirkt der Button dadurch weniger eingerückt als die
-        # Such-/Filterzeile eine Ebene darunter.
-        toggle_row = QHBoxLayout()
-        left_margin = self.style().pixelMetric(QStyle.PixelMetric.PM_LayoutLeftMargin)
-        toggle_row.setContentsMargins(left_margin, 0, 0, 0)
-        toggle_row.addWidget(self._group_toggle)
-        toggle_row.addStretch()
-
         layout = QVBoxLayout(self)
-        layout.addLayout(toggle_row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self._filter_bar)
         layout.addWidget(self._stack)
 
         self.all_calls_view.contact_selected.connect(self.show_contact)
@@ -92,12 +73,16 @@ class CallsTab(QWidget):
     def new_missed_calls_count(self) -> int:
         return self.all_calls_view.new_missed_calls_count
 
-    def _toggle_grouped(self) -> None:
-        self._set_grouped(not self._grouped)
+    def _on_filter_changed(self) -> None:
+        # Die gruppierte Ansicht sucht nur nach Text (set_search_text lädt nicht selbst neu).
+        if self._grouped:
+            self.contacts_view.reload_contacts()
 
     def _set_grouped(self, grouped: bool) -> None:
+        if self._filter_bar.group_check.isChecked() != grouped:
+            self._filter_bar.group_check.setChecked(grouped)  # ruft _set_grouped erneut auf
+            return
         self._grouped = grouped
-        self._group_toggle.setText("Gruppierung aufheben" if grouped else "Nach Person gruppieren")
         self._stack.setCurrentIndex(_GROUPED_PAGE if grouped else _FLAT_PAGE)
         # Reload holt einen Suchtext nach, der eintraf, während diese Ansicht
         # verborgen war (set_search_text() selbst reloadet nicht, um bei
@@ -109,7 +94,8 @@ class CallsTab(QWidget):
             self.all_calls_view.reload()
 
     def focus_search(self) -> None:
-        focus_search_if_supported(self._stack.currentWidget())
+        # Beide Ansichten teilen sich die Suche der Filterleiste.
+        self.all_calls_view.focus_search()
 
     def dial_selected(self) -> None:
         self._stack.currentWidget().dial_selected()
