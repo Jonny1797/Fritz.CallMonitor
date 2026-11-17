@@ -69,18 +69,17 @@ class PersonHeader(QWidget):
         numbers_row.addStretch()
 
         self.edit_button = QPushButton("Bearbeiten")
-        self.edit_button.setIcon(theme.icon("edit", "fg"))
         self.edit_button.clicked.connect(self.edit_requested)
         self.delete_contact_button = QPushButton()
         self.delete_contact_button.setObjectName("trashButton")
-        self.delete_contact_button.setIcon(theme.icon("trash", "muted"))
         self.delete_contact_button.setIconSize(QSize(16, 16))
         self.delete_contact_button.setToolTip("Löschen")
         self.delete_contact_button.setAccessibleName("Löschen")
         self.delete_contact_button.setFixedSize(32, 32)
         self.delete_contact_button.clicked.connect(self.delete_requested)
         self.save_contact_button = QPushButton("Als Kontakt speichern")
-        self.save_contact_button.setIcon(theme.icon("plus", "fg"))
+        self._apply_icons()
+        theme.signals.changed.connect(self._apply_icons)
         self.save_contact_button.clicked.connect(self.save_requested)
 
         self._actions = FlowLayout(spacing=8)
@@ -132,6 +131,14 @@ class PersonHeader(QWidget):
                 f"{escape(format_number_display(number))}</span>"
             )
         return " · ".join(parts)
+
+    def _apply_icons(self) -> None:
+        """Icons setzen; läuft beim Aufbau und bei jedem Designwechsel."""
+        self.edit_button.setIcon(theme.icon("edit", "fg"))
+        self.delete_contact_button.setIcon(theme.icon("trash", "muted"))
+        self.save_contact_button.setIcon(theme.icon("plus", "fg"))
+        for button in self.call_buttons:
+            button.setIcon(theme.icon("phone", "accent-fg"))
 
     def _set_call_buttons(self, numbers: list[tuple[str, str | None]]) -> None:
         for button in self.call_buttons:

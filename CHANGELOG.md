@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- New setting "Darstellung" (System, Hell, Dunkel) in Einstellungen, plus a quick light/dark
+  toggle ("Dunkles Design" / "Helles Design") in the window's menu button. The change applies
+  immediately without a restart and is remembered; on "System" the app follows the desktop when it
+  switches between light and dark.
 - The window no longer has a menu bar or status bar. "Drei Spalten" shows a header bar and
   "Personen" a bottom strip with the connection state to the Fritz!Box (green dot when connected),
   "Stand HH:MM" of the last sync, an "Aktualisieren" button (also F5) and a menu button with

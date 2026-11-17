@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import subprocess
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -36,7 +37,7 @@ from fritz_callhistory.app_update import (
     UpToDate,
 )
 from fritz_callhistory.errors import AppError
-from fritz_callhistory.gui import update_dialogs
+from fritz_callhistory.gui import theme, update_dialogs
 from fritz_callhistory.gui.about_dialog import show_about_dialog
 from fritz_callhistory.gui.background_tasks import BackgroundTasks, CancelHandle
 from fritz_callhistory.gui.classic_layout import ClassicLayout
@@ -136,7 +137,14 @@ class MainWindow(QMainWindow):
         self._check_update_action = QAction("Nach Updates suchen…", self)
         self._check_update_action.setEnabled(app_updater is not None)
         self._check_update_action.triggered.connect(self._check_for_updates)
+        # Schnelles Umschalten hell/dunkel; der Text nennt das Ziel (siehe _update_appearance_action)
+        self._toggle_appearance_action = QAction(self)
+        self._toggle_appearance_action.triggered.connect(self._toggle_appearance)
+        self._update_appearance_action()
+        theme.signals.changed.connect(self._update_appearance_action)
+        QApplication.styleHints().colorSchemeChanged.connect(self._on_color_scheme_changed)
         self._menu_actions = [
+            self._toggle_appearance_action,
             self._settings_action,
             self._credentials_action,
             self._check_update_action,
@@ -434,10 +442,34 @@ class MainWindow(QMainWindow):
         das Gateway nutzt sie ab der nächsten Operation (z.B. neue Telefonbuch-IDs)."""
         if new_config.layout != self._config.layout:
             self._switch_layout(new_config.layout)
+        appearance_changed = new_config.appearance != self._config.appearance
         self._config = new_config
+        if appearance_changed:
+            self._apply_appearance()
         self._show_incoming_call_popup = new_config.show_incoming_call_popup
         self._gateway.apply_config(new_config)
         self._refresh_credentials_state()
+
+    def _apply_appearance(self) -> None:
+        """Wendet die Darstellung (System/Hell/Dunkel) der Config sofort an."""
+        app = QApplication.instance()
+        theme.apply_theme(app, dark=theme.resolve_dark(self._config.appearance, app))
+
+    def _on_color_scheme_changed(self, scheme: Qt.ColorScheme) -> None:
+        """Der Desktop wechselt hell/dunkel: nur bei "System" mitziehen."""
+        if self._config.appearance == "system":
+            theme.apply_theme(QApplication.instance(), dark=scheme == Qt.ColorScheme.Dark)
+
+    def _update_appearance_action(self) -> None:
+        self._toggle_appearance_action.setText(
+            "Helles Design" if theme.is_dark() else "Dunkles Design"
+        )
+
+    def _toggle_appearance(self) -> None:
+        """Menü-Umschalter: wechselt fest zu hell bzw. dunkel und merkt sich die Wahl."""
+        new_config = replace(self._config, appearance="light" if theme.is_dark() else "dark")
+        config_module.save(new_config)
+        self._apply_settings_change(new_config)
 
     def _show_credentials_dialog(self) -> bool:
         """Zeigt den Zugangsdaten-Dialog; bei Annahme wird gespeichert, ans Gateway

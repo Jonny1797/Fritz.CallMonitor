@@ -186,3 +186,15 @@ def test_layout_choice_is_prefilled_and_saved(qtbot, mocker):
     assert dialog.save(Config(layout="people")).layout == "classic"
     assert dialog._layout_combo.itemText(0) == "Drei Spalten"
     assert dialog._layout_combo.itemText(1) == "Personen"
+
+
+def test_appearance_choice_is_prefilled_and_saved(qtbot, mocker):
+    mocker.patch("fritz_callhistory.gui.settings_dialog.config_module.save")
+    dialog = SettingsDialog(Config(appearance="dark"))
+    qtbot.addWidget(dialog)
+    assert dialog._appearance_combo.currentData() == "dark"
+    assert [dialog._appearance_combo.itemText(i) for i in range(3)] == ["System", "Hell", "Dunkel"]
+
+    dialog._appearance_combo.setCurrentIndex(dialog._appearance_combo.findData("light"))
+
+    assert dialog.save(Config(appearance="dark")).appearance == "light"
