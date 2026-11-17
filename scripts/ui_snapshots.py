@@ -129,6 +129,13 @@ def snapshot(out: Path, layout: str, size: tuple[int, int], suffix: str = "") ->
         QApplication.processEvents()
     window.grab().save(str(out / f"app_{layout}{suffix}.png"))
     if layout == "classic":
+        # Gruppierte Anrufliste (Ticket #57): Person Anna Becker gewählt.
+        calls_tab = window._layout._calls_tab
+        calls_tab._filter_bar.group_check.setChecked(True)
+        calls_tab.show_person(f"c{anna[0]}")
+        QApplication.processEvents()
+        window.grab().save(str(out / f"app_classic_grouped{suffix}.png"))
+        calls_tab._filter_bar.group_check.setChecked(False)
         for index, name in ((1, "vm"), (2, "contacts"), (3, "backup")):
             window._layout.show_section(index)
             if name == "contacts":
@@ -136,7 +143,7 @@ def snapshot(out: Path, layout: str, size: tuple[int, int], suffix: str = "") ->
                 window._layout._phonebook_tab.contact_list.setCurrentRow(0)
             if name == "vm":
                 # Nachricht wählen: der Detailbereich zeigt Player und Verlauf.
-                window._layout._voicemail_view._table.selectRow(0)
+                window._layout._voicemail_view._list.setCurrentRow(0)
             QApplication.processEvents()
             window.grab().save(str(out / f"app_{layout}_{name}{suffix}.png"))
     window.close()

@@ -52,16 +52,21 @@ def mark_person_seen(
 class HistoryFilter:
     """Filter für people() und entries(); leere Felder filtern nichts.
 
-    kind: "all", "new" (nur Unseen-Einträge), "missed" (nur Verpasst, nicht Abgelehnt) oder "voicemail"."""
+    kind: "all", "new" (nur Unseen-Einträge), "in" (Eingehend), "out" (Ausgehend),
+    "missed" (nur Verpasst, nicht Abgelehnt) oder "voicemail".
+    only_unseen: zusätzlich zu kind nur Unseen-Einträge (wie kind="new", aber kombinierbar)."""
 
     search: str = ""
     date_from: date | None = None  # inklusive
     date_to: date | None = None  # inklusive
     kind: str = "all"
+    only_unseen: bool = False
 
     @property
     def is_active(self) -> bool:
-        return bool(self.search or self.date_from or self.date_to or self.kind != "all")
+        return bool(
+            self.search or self.date_from or self.date_to or self.kind != "all" or self.only_unseen
+        )
 
 
 def _passes(
@@ -82,9 +87,13 @@ def _passes(
         return False
     if flt.kind == "missed" and (call_type is None or not is_missed(call_type)):
         return False
+    if flt.kind == "in" and call_type != CallType.INCOMING:
+        return False
+    if flt.kind == "out" and call_type != CallType.OUTGOING:
+        return False
     if flt.kind == "voicemail" and call_type is not None:
         return False
-    if flt.kind == "new" and not unseen:
+    if (flt.kind == "new" or flt.only_unseen) and not unseen:
         return False
     if use_search and flt.search and identity is not None:
         return CallerDirectory.matches(flt.search, identity)
@@ -103,6 +112,9 @@ class PersonSummary:
     # Dauer der letzten Aktivität in Sekunden (Anruf oder Nachricht); None, wenn unbekannt.
     last_duration_seconds: int | None = None
     unseen_count: int = 0
+    # Anzahl der (gefilterten) Einträge und Aufteilung nach Box-Anruftyp (None = Anrufbeantworter)
+    entry_count: int = 0
+    type_counts: dict[int | None, int] = field(default_factory=dict)
 
 
 def person_key_of(identity: CallerIdentity) -> str:
@@ -151,6 +163,8 @@ def people(
         if identity.number not in person.numbers:
             person.numbers.append(identity.number)
         person.unseen_count += unseen
+        person.entry_count += 1
+        person.type_counts[row["call_type"]] = person.type_counts.get(row["call_type"], 0) + 1
         if row["date"] > person.last_activity:
             person.last_activity = row["date"]
             person.last_call_type = row["call_type"]

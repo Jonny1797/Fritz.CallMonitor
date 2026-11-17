@@ -65,7 +65,8 @@ _EMPTY_PAGE = 1
 
 
 class AllCallsView(QWidget):
-    contact_selected = Signal(int)
+    # Doppelklick auf eine Zeile: Schlüssel der Person ("c<id>" / "n<Nummer>")
+    person_selected = Signal(str)
     new_missed_calls_changed = Signal(int)
     live_call_ended = Signal()
     call_requested = Signal(str)
@@ -373,11 +374,8 @@ class AllCallsView(QWidget):
             self.call_selected.emit(current.data(ITEM_ROLE))
 
     def _on_item_double_clicked(self, item: QListWidgetItem) -> None:
-        call = item.data(ITEM_ROLE)
-        contact_id = call.identity.caller_id if isinstance(call, LiveCall) else call.contact_id
-        if contact_id is None:
-            return  # Live-Anruf ohne Caller (sollte nach register() nicht vorkommen)
-        self.contact_selected.emit(contact_id)
+        number = self._row_number(item.data(ITEM_ROLE))
+        self.person_selected.emit(person_key_of(self._caller_directory.identify(number)))
 
     @staticmethod
     def _number_for(call: CallWithContact | LiveCall) -> str | None:

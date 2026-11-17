@@ -294,3 +294,39 @@ def test_unseen_totals_count_missed_calls_and_new_voicemails(connection):
     mark_person_seen(connection, "n+49891111111", "2026-06-02T11:30:00")
 
     assert unseen_totals(connection) == (1, 1)
+
+
+def test_person_counts_entries_per_call_type_with_voicemails_as_none(connection):
+    _call(connection, "+49301234567", "2026-06-01T10:00:00", call_type=1)
+    _call(connection, "+49301234567", "2026-06-02T10:00:00", call_type=1)
+    _call(connection, "+49301234567", "2026-06-03T10:00:00", call_type=3)
+    _voicemail(connection, "+49301234567", "2026-06-04T10:00:00")
+
+    [person] = people(connection)
+
+    assert person.entry_count == 4
+    assert person.type_counts == {1: 2, 3: 1, None: 1}
+
+
+def test_in_and_out_kinds_keep_only_matching_calls(connection):
+    _call(connection, "+49301234567", "2026-06-01T10:00:00", call_type=1)
+    _call(connection, "+49891111111", "2026-06-01T10:00:00", call_type=3)
+    _voicemail(connection, "+49221111111", "2026-06-01T10:00:00")
+
+    assert [p.key for p in people(connection, HistoryFilter(kind="in"))] == ["n+49301234567"]
+    assert [p.key for p in people(connection, HistoryFilter(kind="out"))] == ["n+49891111111"]
+
+
+def test_only_unseen_combines_with_kind(connection):
+    _set_global_seen(connection, "2026-06-01T00:00:00")
+    _call(connection, "+49301234567", "2026-06-02T10:00:00", call_type=2)
+    _call(connection, "+49301234567", "2026-06-03T10:00:00", call_type=1)
+    _call(connection, "+49891111111", "2026-06-02T10:00:00", call_type=1)
+
+    flt = HistoryFilter(kind="missed", only_unseen=True)
+
+    [person] = people(connection, flt)
+    assert person.key == "n+49301234567"
+    assert person.entry_count == 1
+    assert HistoryFilter(only_unseen=True).is_active
+    assert [p.key for p in people(connection, HistoryFilter(kind="in", only_unseen=True))] == []

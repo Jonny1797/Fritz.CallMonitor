@@ -681,9 +681,12 @@ def test_two_simultaneous_calls_get_independent_popups(qtbot, connection, mocker
 
 
 def test_open_contact_requested_navigates_to_contact(qtbot, connection, mocker):
-    contacts = ContactRepository(connection)
-    contact_id = contacts.upsert("+49301234567")
-    contacts.set_display_name(contact_id, "Max Mustermann")
+    contact_id = LocalPhonebookRepository(connection).create(
+        display_name="Max Mustermann", notes=None,
+        numbers=[("+49301234567", "+49301234567", "home", True)],
+    )
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
+    CallerDirectory.for_connection(connection).refresh_names()
 
     window = _make_window(connection)
     qtbot.addWidget(window)
@@ -696,8 +699,7 @@ def test_open_contact_requested_navigates_to_contact(qtbot, connection, mocker):
     popup.open_contact_requested.emit(contact_id)
 
     assert window._layout._nav.currentRow() == 0
-    contacts_view = window._layout._calls_tab.contacts_view
-    assert contacts_view._table.selectionModel().selectedRows()[0].row() == 0
+    assert window._layout._calls_tab.grouped_view.selected_key() == f"c{contact_id}"
 
 
 def test_call_monitor_connection_lost_message_shown_only_once(qtbot, connection):
@@ -1310,14 +1312,16 @@ def test_voicemail_actions_start_after_credentials_become_available(qtbot, conne
         raw_name=None,
         is_new=True,
     )
+    view_window._layout.show_section(1)
     view_window._layout._voicemail_view.reload()
-    message = view_window._layout._voicemail_view._model.message_at(0)
-
-    view_window._layout._voicemail_view._mark_read(message)
+    view_window._layout._voicemail_view._list.setCurrentRow(0)
+    qtbot.wait(100)
     assert gateway.count("voicemail_mark_read") == 0
 
     gateway.has_credentials = True
-    view_window._layout._voicemail_view._mark_read(message)
+    view_window._layout._detail.show_voicemail(
+        view_window._layout._voicemail_view.selected_message()
+    )
 
     qtbot.waitUntil(lambda: gateway.count("voicemail_mark_read") == 1, timeout=3000)
 
@@ -2094,12 +2098,65 @@ def test_classic_selecting_voicemail_shows_details_and_person(qtbot, connection)
     window, _gateway = _classic_window(qtbot, connection)
     window._layout.show_section(1)
 
-    window._layout._voicemail_view._table.selectRow(0)
+    window._layout._voicemail_view._list.setCurrentRow(0)
 
     detail = window._layout._detail
     assert "Nachricht vom" in detail.voicemail_panel.title_label.text()
     assert detail.person_key == "n+49301234567"
     assert window._layout._stack.currentIndex() == 1
+
+
+def test_classic_voicemail_badge_and_unseen_row_clear_after_selecting(qtbot, connection):
+    _store_voicemail(connection, "+49301234567", "2026-06-03T09:00:00")
+    window, gateway = _classic_window(qtbot, connection)
+    window._layout.show_section(1)
+    view = window._layout._voicemail_view
+    assert window._layout._nav.badge(1) == "1"
+    assert view._list.item(0).data(ROW_ROLE).unseen
+
+    view._list.setCurrentRow(0)  # Person öffnen markiert die Nachricht auf der Box gelesen
+
+    qtbot.waitUntil(lambda: gateway.count("voicemail_mark_read") == 1, timeout=2000)
+    qtbot.waitUntil(lambda: window._layout._nav.badge(1) == "", timeout=2000)
+    assert not view._list.item(0).data(ROW_ROLE).unseen
+    assert gateway.count("voicemail_delete") == 0
+
+
+def test_classic_voicemail_play_from_detail_pane_never_deletes(qtbot, connection):
+    _store_voicemail(connection, "+49301234567", "2026-06-03T09:00:00")
+    window, gateway = _classic_window(qtbot, connection)
+    window._layout.show_section(1)
+    window._layout._voicemail_view._list.setCurrentRow(0)
+
+    window._layout._detail.voicemail_panel.play_button.click()
+
+    qtbot.waitUntil(lambda: gateway.count("voicemail_audio") == 1, timeout=2000)
+    qtbot.wait(100)
+    assert gateway.count("voicemail_delete") == 0
+
+
+def test_classic_voicemail_delete_from_detail_pane_needs_confirmation(qtbot, connection, mocker):
+    _store_voicemail(connection, "+49301234567", "2026-06-03T09:00:00")
+    window, gateway = _classic_window(qtbot, connection)
+    window._layout.show_section(1)
+    view = window._layout._voicemail_view
+    view._list.setCurrentRow(0)
+    question = mocker.patch(
+        "fritz_callhistory.gui.voicemail_panel.QMessageBox.question",
+        return_value=QMessageBox.StandardButton.No,
+    )
+    panel = window._layout._detail.voicemail_panel
+
+    panel.delete_button.click()
+    qtbot.wait(100)
+    assert gateway.count("voicemail_delete") == 0
+    assert "Fritz!Box" in question.call_args.args[2]
+    assert view._list.count() == 1
+
+    question.return_value = QMessageBox.StandardButton.Yes
+    panel.delete_button.click()
+    qtbot.waitUntil(lambda: gateway.count("voicemail_delete") == 1, timeout=2000)
+    qtbot.waitUntil(lambda: view._list.count() == 0, timeout=2000)
 
 
 def test_classic_selecting_contact_shows_header(qtbot, connection):
