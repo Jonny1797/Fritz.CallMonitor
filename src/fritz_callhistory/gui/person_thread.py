@@ -1,21 +1,19 @@
 """Verlauf einer Person als Chat-Faden: eingehende Anrufe links, ausgehende rechts,
-verpasste/abgelehnte als zentrierte Hinweise, Nachrichten als Blasen mit Player."""
+verpasste/abgelehnte als zentrierte Pillen, Nachrichten als Blasen mit Player."""
 
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt, QTimer, Signal
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
-    QFrame,
     QHBoxLayout,
     QLabel,
     QMessageBox,
     QPushButton,
     QScrollArea,
-    QSlider,
     QVBoxLayout,
     QWidget,
 )
@@ -25,37 +23,37 @@ from fritz_callhistory.fritz import call_types
 from fritz_callhistory.fritz.exceptions import FritzBoxError
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
-from fritz_callhistory.gui.models import _format_duration, port_device_display
+from fritz_callhistory.gui.format import (
+    day_label,
+    entry_count_text,
+    format_ms,
+    number_type_label,
+)
+from fritz_callhistory.gui.models import port_device_display
+from fritz_callhistory.gui.person_header import PersonHeader
+from fritz_callhistory.gui.person_list import format_duration
+from fritz_callhistory.gui.thread_items import (
+    CallBubble,
+    CallPill,
+    VoicemailBubble,
+    aligned_row,
+    day_separator,
+)
 from fritz_callhistory.sync.box_gateway import BoxGateway
 from fritz_callhistory.sync.caller_directory import CallerDirectory
 from fritz_callhistory.sync.history import (
     HistoryEntry,
     HistoryFilter,
+    PersonHeader as PersonHeaderData,
     entries,
     mark_person_seen,
     person_header,
 )
-from fritz_callhistory.sync.normalize import format_number_display
 from fritz_callhistory.sync.telefonbuch import Telefonbuch
 
 _AUDIO_KEY = "voicemail-audio"
 _ACTION_KEY = "voicemail-action"
 _MARK_READ_KEY = "voicemail-mark-read"
-# Ungesehene Einträge bekommen die Eigenschaft "unseen"; den Akzent-Ring zeichnet das Theme.
-_UNSEEN = "unseen"
-
-_NUMBER_TYPE_LABELS = {
-    "home": "Privat",
-    "mobile": "Mobil",
-    "work": "Geschäftlich",
-    "fax_work": "Fax",
-    "other": "Sonstige",
-}
-
-
-def _format_ms(milliseconds: int) -> str:
-    minutes, seconds = divmod(milliseconds // 1000, 60)
-    return f"{minutes}:{seconds:02d}"
 
 
 def _parse(value: str) -> datetime | None:
@@ -63,49 +61,6 @@ def _parse(value: str) -> datetime | None:
         return datetime.fromisoformat(value)
     except ValueError:
         return None
-
-
-def day_label(day: date, today: date | None = None) -> str:
-    today = today or date.today()
-    if day == today:
-        return "Heute"
-    if day == today - timedelta(days=1):
-        return "Gestern"
-    return day.strftime("%d.%m.%Y")
-
-
-class _VoicemailBubble(QFrame):
-    """Nachrichten-Blase; Wiedergabe-Steuerung wird vom Faden angesteuert."""
-
-    play_clicked = Signal(object)
-    delete_clicked = Signal(object)
-    seek_requested = Signal(int)
-
-    def __init__(self, message: VoicemailMessageRecord, when: str) -> None:
-        super().__init__()
-        self.message = message
-        self.setFrameShape(QFrame.Shape.StyledPanel)
-        self.play_button = QPushButton("▶")
-        self.play_button.clicked.connect(lambda: self.play_clicked.emit(message))
-        self.slider = QSlider(Qt.Orientation.Horizontal)
-        self.slider.setEnabled(False)
-        self.slider.sliderMoved.connect(self.seek_requested)
-        self.position_label = QLabel("0:00 / 0:00")
-        self.delete_button = QPushButton("Löschen")
-        self.delete_button.clicked.connect(lambda: self.delete_clicked.emit(message))
-        title = QLabel(f"Anrufbeantworter · {when}" + (" · neu" if message.is_new else ""))
-        if message.is_new:
-            font = title.font()
-            font.setBold(True)
-            title.setFont(font)
-        row = QHBoxLayout()
-        row.addWidget(self.play_button)
-        row.addWidget(self.slider, 1)
-        row.addWidget(self.position_label)
-        row.addWidget(self.delete_button)
-        layout = QVBoxLayout(self)
-        layout.addWidget(title)
-        layout.addLayout(row)
 
 
 class PersonThread(QWidget):
@@ -131,9 +86,9 @@ class PersonThread(QWidget):
         self._background_tasks = background_tasks
         self._gateway = gateway
         self._person_key: str | None = None
-        self._header = None
+        self._header: PersonHeaderData | None = None
         self._playing_id: int | None = None
-        self._bubbles: dict[int, _VoicemailBubble] = {}
+        self._bubbles: dict[int, VoicemailBubble] = {}
         self._audio_bytes: QByteArray | None = None
         self._audio_buffer: QBuffer | None = None
 
@@ -144,54 +99,62 @@ class PersonThread(QWidget):
         self._player.durationChanged.connect(self._on_duration_changed)
         self._player.playbackStateChanged.connect(self._on_state_changed)
 
-        self._title = QLabel()
-        font = self._title.font()
-        font.setBold(True)
-        font.setPointSize(font.pointSize() + 3)
-        self._title.setFont(font)
-        self._notes = QLabel()
-        self._notes.setWordWrap(True)
-        self._numbers = QLabel()
-        self._call_row = QHBoxLayout()
-        self._call_buttons: list[QPushButton] = []
-        self.edit_button = QPushButton("Bearbeiten")
-        self.edit_button.clicked.connect(self._on_edit_clicked)
-        self.delete_contact_button = QPushButton("Löschen")
-        self.delete_contact_button.clicked.connect(self._on_delete_contact_clicked)
-        self.save_contact_button = QPushButton("Als Kontakt speichern")
-        self.save_contact_button.clicked.connect(self._on_save_contact_clicked)
-        self._call_row.addStretch()
-        for button in (self.edit_button, self.delete_contact_button, self.save_contact_button):
-            self._call_row.addWidget(button)
+        self.header = PersonHeader()
+        self.header.call_requested.connect(self.call_requested)
+        self.header.edit_requested.connect(self._on_edit_clicked)
+        self.header.delete_requested.connect(self._on_delete_contact_clicked)
+        self.header.save_requested.connect(self._on_save_contact_clicked)
+        # Kurznamen für Tests und Aufrufer
+        self._title = self.header.title_label
+        self._notes = self.header.notes_label
+        self.edit_button = self.header.edit_button
+        self.delete_contact_button = self.header.delete_contact_button
+        self.save_contact_button = self.header.save_contact_button
+
         self.status_label = QLabel()
         self._filter = HistoryFilter()
         self.filter_note = QLabel()
         self.filter_reset_button = QPushButton("Filter zurücksetzen")
+        self.filter_reset_button.setProperty("variant", "ghost")
+        self.filter_reset_button.setProperty("size", "small")
         self.filter_reset_button.clicked.connect(self.reset_filter_requested)
-        self._filter_row = QWidget()
-        filter_layout = QHBoxLayout(self._filter_row)
-        filter_layout.setContentsMargins(0, 0, 0, 0)
-        filter_layout.addWidget(self.filter_note)
-        filter_layout.addWidget(self.filter_reset_button)
-        filter_layout.addStretch()
-        self._filter_row.hide()
+        self.filter_count_label = QLabel()
+        self._strip = QWidget()
+        self._strip.setObjectName("threadStrip")
+        self._strip.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        strip_layout = QHBoxLayout(self._strip)
+        strip_layout.setContentsMargins(18, 8, 18, 8)
+        strip_layout.setSpacing(8)
+        strip_layout.addWidget(self.filter_note)
+        strip_layout.addWidget(self.filter_reset_button)
+        strip_layout.addStretch()
+        strip_layout.addWidget(self.filter_count_label)
+        self.filter_reset_button.hide()
+        self.filter_count_label.hide()
 
         self._items = QVBoxLayout()
+        self._items.setContentsMargins(18, 18, 18, 18)
+        self._items.setSpacing(10)
         self._items.addStretch()
         body = QWidget()
+        body.setObjectName("threadBody")
         body.setLayout(self._items)
         self._scroll = QScrollArea()
+        self._scroll.setObjectName("threadScroll")
         self._scroll.setWidgetResizable(True)
         self._scroll.setWidget(body)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(self._title)
-        layout.addWidget(self._numbers)
-        layout.addWidget(self._notes)
-        layout.addLayout(self._call_row)
-        layout.addWidget(self._filter_row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self.header)
+        layout.addWidget(self._strip)
         layout.addWidget(self._scroll, 1)
         layout.addWidget(self.status_label)
+
+    @property
+    def _call_buttons(self) -> list[QPushButton]:
+        return self.header.call_buttons
 
     @property
     def person_key(self) -> str | None:
@@ -250,43 +213,22 @@ class PersonThread(QWidget):
         if self._person_key is None:
             return
         header = person_header(self._conn, self._person_key)
-        self._title.setText(header.label)
-        self._numbers.setText(
-            "   ".join(
-                f"{format_number_display(n)}"
-                + (f" ({_NUMBER_TYPE_LABELS.get(t, t)})" if t else "")
-                for n, t in header.numbers
-            )
-        )
-        self._notes.setText(header.notes or "")
-        self._notes.setVisible(bool(header.notes))
-        self._rebuild_call_buttons(header.numbers)
         self._header = header
-        is_contact = header.key.startswith("c") and header.key[1:].isdigit()
-        self.edit_button.setVisible(is_contact)
-        self.delete_contact_button.setVisible(is_contact)
-        self.save_contact_button.setVisible(not is_contact and bool(header.numbers))
-        description = self._filter_description()
-        self.filter_note.setText(f"Gefiltert: {description} ·" if description else "")
-        self._filter_row.setVisible(bool(description))
-        self._rebuild_items(entries(self._conn, self._person_key, self._filter))
+        self.header.set_person(header)
+        history = entries(self._conn, self._person_key, self._filter)
+        self._update_strip(len(history))
+        self._rebuild_items(history, header)
         QTimer.singleShot(0, self._scroll_to_end)
 
-    def _rebuild_call_buttons(self, numbers: list[tuple[str, str | None]]) -> None:
-        for button in self._call_buttons:
-            self._call_row.removeWidget(button)
-            button.deleteLater()
-        self._call_buttons = []
-        for number, number_type in numbers:
-            if len(numbers) > 1 and number_type:
-                text = f"{_NUMBER_TYPE_LABELS.get(number_type, number_type)} anrufen"
-            else:
-                text = "Anrufen"
-            button = QPushButton(text)
-            button.setToolTip(format_number_display(number))
-            button.clicked.connect(lambda _=False, n=number: self.call_requested.emit(n))
-            self._call_row.insertWidget(len(self._call_buttons), button)
-            self._call_buttons.append(button)
+    def _update_strip(self, count: int) -> None:
+        description = self._filter_description()
+        if description:
+            self.filter_note.setText(f"Gefiltert: {description} ·")
+            self.filter_count_label.setText(entry_count_text(count))
+        else:
+            self.filter_note.setText(f"Gesamter Verlauf · {entry_count_text(count)}")
+        self.filter_reset_button.setVisible(bool(description))
+        self.filter_count_label.setVisible(bool(description))
 
     # Telefonbuch-Kontakte: jeder Schreibzugriff läuft über Telefonbuch
     def _contact_id(self) -> int | None:
@@ -297,7 +239,7 @@ class PersonThread(QWidget):
         CallerDirectory.for_connection(self._conn).refresh_names()
         self._person_key = person_key or None
         if self._person_key is None:
-            self._title.setText("")
+            self.header.clear()
             self._clear_items()
         else:
             self.reload()
@@ -316,7 +258,7 @@ class PersonThread(QWidget):
         self._finish_contact_change(f"c{contact_id}")
 
     def _on_save_contact_clicked(self) -> None:
-        if not self._header.numbers:
+        if self._header is None or not self._header.numbers:
             return
         number = self._header.numbers[0][0]
         dialog = ContactEditDialog(prefill_number=number, parent=self)
@@ -352,59 +294,58 @@ class PersonThread(QWidget):
                 item.widget().deleteLater()
         self._bubbles = {}
 
-    def _rebuild_items(self, history: list[HistoryEntry]) -> None:
+    def _rebuild_items(self, history: list[HistoryEntry], header: PersonHeaderData) -> None:
         self._clear_items()
+        # Nummerntyp nur zeigen, wenn die Person mehrere Nummern hat
+        types = dict(header.numbers) if len(header.numbers) > 1 else {}
         last_day: date | None = None
         position = 0
         for entry in history:
             when = _parse(entry.date)
             if when is not None and when.date() != last_day:
                 last_day = when.date()
-                separator = QLabel(day_label(last_day))
-                separator.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                self._items.insertWidget(position, separator)
+                self._items.insertWidget(position, day_separator(day_label(last_day)))
                 position += 1
-            self._items.insertWidget(position, self._entry_widget(entry, when))
+            self._items.insertWidget(position, self._entry_widget(entry, when, types))
             position += 1
         bubble = self._bubbles.get(self._playing_id) if self._playing_id is not None else None
         if bubble is not None:
             self._bind_player_to(bubble)
 
-    def _entry_widget(self, entry: HistoryEntry, when: datetime | None) -> QWidget:
+    def _entry_widget(
+        self, entry: HistoryEntry, when: datetime | None, types: dict[str, str | None]
+    ) -> QWidget:
         clock = when.strftime("%H:%M") if when else entry.date
         if entry.voicemail is not None:
-            bubble = _VoicemailBubble(entry.voicemail, clock)
-            if entry.unseen:
-                bubble.setProperty(_UNSEEN, True)
+            bubble = VoicemailBubble(entry.voicemail, clock, entry.unseen)
             bubble.play_clicked.connect(self._on_play_clicked)
             bubble.delete_clicked.connect(self._on_delete_clicked)
             bubble.seek_requested.connect(self._player.setPosition)
             self._bubbles[entry.voicemail.id] = bubble
-            return bubble
+            return aligned_row(bubble, "left")
         call_type = entry.call_type or 0
-        kind = call_types.display(call_type)
+        kind = call_types.label(call_type)
+        number_type = number_type_label(types.get(entry.number))
         if call_types.is_outgoing(call_type) or call_type == call_types.CallType.INCOMING:
-            text = f"{kind} · {_format_duration(entry.duration_seconds)} · {clock}"
+            outgoing = call_types.is_outgoing(call_type)
+            details = [clock]
             device = port_device_display(entry.device, None)
             if device != "-":
-                text += f" · {device}"
-            label = QLabel(text)
-            if entry.unseen:
-                label.setProperty(_UNSEEN, True)
-            row = QWidget()
-            box = QHBoxLayout(row)
-            if call_types.is_outgoing(call_type):
-                box.addStretch()
-                box.addWidget(label)
-            else:
-                box.addWidget(label)
-                box.addStretch()
-            return row
-        note = QLabel(f"{kind} · {clock}")
-        if entry.unseen:
-            note.setProperty(_UNSEEN, True)
-        note.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        return note
+                details.append(device)
+            if number_type:
+                details.append(number_type)
+            bubble = CallBubble(
+                "out" if outgoing else "in",
+                kind,
+                format_duration(entry.duration_seconds),
+                details,
+                entry.unseen,
+            )
+            return aligned_row(bubble, "right" if outgoing else "left")
+        text = " · ".join(part for part in (kind, clock, number_type) if part)
+        rejected = call_type == call_types.CallType.REJECTED
+        pill = CallPill("rejected" if rejected else "missed", text, entry.unseen)
+        return aligned_row(pill, "center")
 
     def _scroll_to_end(self) -> None:
         bar = self._scroll.verticalScrollBar()
@@ -443,20 +384,19 @@ class PersonThread(QWidget):
         self.reload()
         self._player.play()
 
-    def _bind_player_to(self, bubble: _VoicemailBubble) -> None:
+    def _bind_player_to(self, bubble: VoicemailBubble) -> None:
         bubble.slider.setRange(0, self._player.duration())
         bubble.slider.setValue(self._player.position())
         bubble.slider.setEnabled(True)
         self._update_position_label(bubble)
-        playing = self._player.isPlaying()
-        bubble.play_button.setText("⏸" if playing else "▶")
+        bubble.set_playing(self._player.isPlaying())
 
-    def _current_bubble(self) -> _VoicemailBubble | None:
+    def _current_bubble(self) -> VoicemailBubble | None:
         return self._bubbles.get(self._playing_id) if self._playing_id is not None else None
 
-    def _update_position_label(self, bubble: _VoicemailBubble) -> None:
+    def _update_position_label(self, bubble: VoicemailBubble) -> None:
         bubble.position_label.setText(
-            f"{_format_ms(self._player.position())} / {_format_ms(self._player.duration())}"
+            f"{format_ms(self._player.position())} / {format_ms(self._player.duration())}"
         )
 
     def _on_position_changed(self, position: int) -> None:
@@ -474,8 +414,7 @@ class PersonThread(QWidget):
     def _on_state_changed(self, state: QMediaPlayer.PlaybackState) -> None:
         bubble = self._current_bubble()
         if bubble is not None:
-            playing = state == QMediaPlayer.PlaybackState.PlayingState
-            bubble.play_button.setText("⏸" if playing else "▶")
+            bubble.set_playing(state == QMediaPlayer.PlaybackState.PlayingState)
 
     # Anrufbeantworter: Löschen nur über die Schaltfläche, nach Bestätigung
     def _on_delete_clicked(self, message: VoicemailMessageRecord) -> None:

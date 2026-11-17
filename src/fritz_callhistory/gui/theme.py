@@ -169,6 +169,8 @@ def stylesheet() -> str:
     accent_hover = mix("accent", "fg", 0.85).name()
     missed_soft = mix("missed", "surface", 0.10).name()
     live_line = mix("live", "line", 0.5).name()
+    vm_line = mix("vm", "line", 0.45).name()
+    missed_line = mix("missed", "surface", 0.30).name()
     return f"""
 QWidget {{ color: {t["fg"]}; }}
 QMainWindow, QDialog {{ background: {t["surface"]}; }}
@@ -190,6 +192,10 @@ QPushButton[variant="ghost"] {{ background: transparent; border-color: transpare
 QPushButton[variant="ghost"]:hover {{ background: {t["surface-2"]}; }}
 QPushButton[variant="danger"] {{ color: {t["missed"]}; }}
 QPushButton[variant="danger"]:hover {{ background: {missed_soft}; }}
+QPushButton[variant="danger-ghost"] {{
+    color: {t["missed"]}; background: transparent; border-color: transparent;
+}}
+QPushButton[variant="danger-ghost"]:hover {{ background: {missed_soft}; }}
 QPushButton[size="small"] {{ font-size: 12px; padding: 3px 8px; min-height: 14px; }}
 QPushButton[chip="true"] {{
     border-radius: 12px; padding: 3px 10px; font-size: 12px; min-height: 16px;
@@ -227,11 +233,55 @@ QLabel[role="small"] {{ color: {t["muted"]}; font-size: 12px; }}
 QLabel[role="brand"] {{ font-weight: 700; }}
 QLabel[role="error"] {{ color: {t["missed"]}; }}
 
-/* Ungesehene Einträge im Verlauf: Akzent-Ring */
-QFrame[unseen="true"] {{ border: 2px solid {t["accent"]}; border-radius: 6px; }}
-QLabel[unseen="true"] {{
-    border: 2px solid {t["accent"]}; border-radius: 6px; padding: 2px 6px; font-weight: bold;
+/* Personenkopf, Streifen und Verlauf in "Personen" */
+#personHeader {{ background: {t["surface"]}; border-bottom: 1px solid {t["line"]}; }}
+#avatarLarge {{
+    background: {t["surface-2"]}; border: 1px solid {t["line"]}; border-radius: 28px;
+    color: {t["muted"]}; font-size: 18px; font-weight: 600;
 }}
+#tag {{
+    border: 1px solid {t["line"]}; border-radius: 9px; padding: 1px 8px;
+    color: {t["muted"]}; font-size: 11px;
+}}
+#trashButton {{ background: transparent; border-color: transparent; padding: 0; }}
+#trashButton:hover {{ background: {missed_soft}; }}
+#threadStrip {{ background: {t["surface"]}; border-bottom: 1px solid {t["line"]}; }}
+#threadStrip QLabel {{ color: {t["muted"]}; font-size: 12px; }}
+#threadScroll, #threadBody {{ background: {t["bg"]}; }}
+#daySeparator {{
+    background: {t["surface"]}; border: 1px solid {t["line"]}; border-radius: 10px;
+    padding: 2px 10px; color: {t["muted"]}; font-size: 11px;
+}}
+#callBubble, #voicemailBubble {{
+    background: {t["surface"]}; border: 1px solid {t["line"]}; border-radius: 14px;
+    padding: 9px 11px;
+}}
+#callBubble[direction="in"] {{ border-bottom-left-radius: 4px; }}
+#callBubble[direction="out"] {{
+    background: {t["accent-soft"]}; border-bottom-right-radius: 4px;
+}}
+#voicemailBubble {{ border-color: {vm_line}; border-bottom-left-radius: 4px; }}
+#callBubble[unseen="true"], #voicemailBubble[unseen="true"] {{
+    border: 2px solid {t["accent"]}; padding: 8px 10px;
+}}
+#callBubble QLabel, #voicemailBubble QLabel, #callPill QLabel {{
+    border: 0; background: transparent;
+}}
+#bubbleTitle {{ font-weight: 700; }}
+#bubbleMeta {{ color: {t["muted"]}; font-size: 11px; }}
+#callPill {{ border-radius: 13px; padding: 4px 12px; border: 1px solid {t["line"]}; }}
+#callPill QLabel {{ font-size: 12px; }}
+#callPill[kind="missed"] {{ background: {missed_soft}; border-color: {missed_line}; }}
+#callPill[kind="missed"] QLabel {{ color: {t["missed"]}; }}
+#callPill[kind="rejected"] {{ background: {t["surface"]}; }}
+#callPill[kind="rejected"] QLabel {{ color: {t["rej"]}; }}
+#callPill[unseen="true"] {{ border: 2px solid {t["accent"]}; padding: 3px 11px; }}
+#callPill[unseen="true"] QLabel {{ font-weight: 700; }}
+#playButton {{
+    background: {t["vm"]}; border: 1px solid {t["vm"]}; border-radius: 15px; padding: 0;
+    min-height: 28px; min-width: 28px;
+}}
+#playButton:hover {{ background: {t["vm"]}; border-color: {t["vm"]}; }}
 
 /* Laufender Anruf: Leiste ("Drei Spalten") bzw. schwebende Karte ("Personen") */
 #runningCall {{ background: {t["live-soft"]}; border-bottom: 1px solid {t["line"]}; }}

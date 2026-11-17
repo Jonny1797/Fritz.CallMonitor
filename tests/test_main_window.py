@@ -1916,7 +1916,7 @@ def test_people_thread_play_marks_via_audio_and_never_deletes(qtbot, connection)
     window, gateway = _people_window(qtbot, connection)
     window._layout.show_person("n+49301234567")
 
-    [play] = _buttons(window._layout, "▶")
+    [play] = window._layout.findChildren(QPushButton, "playButton")
     play.click()
 
     qtbot.waitUntil(lambda: gateway.count("voicemail_audio") == 1, timeout=2000)
