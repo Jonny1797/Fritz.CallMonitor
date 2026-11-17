@@ -21,11 +21,22 @@ _ICON = 16
 _KIND_TOKENS = {"in": "in", "out": "out", "missed": "missed", "rejected": "rej", "vm": "vm"}
 
 
+class _IconLabel(QLabel):
+    """Kleines Anrufart-Icon; färbt sich bei einem Designwechsel neu ein."""
+
+    def __init__(self, kind: str) -> None:
+        super().__init__()
+        self._kind = kind
+        self.setFixedSize(_ICON, _ICON)
+        self._apply_icon()
+        theme.signals.changed.connect(self._apply_icon)
+
+    def _apply_icon(self) -> None:
+        self.setPixmap(theme.icon_pixmap(self._kind, _KIND_TOKENS[self._kind], _ICON))
+
+
 def _icon_label(kind: str) -> QLabel:
-    label = QLabel()
-    label.setPixmap(theme.icon_pixmap(kind, _KIND_TOKENS[kind], _ICON))
-    label.setFixedSize(_ICON, _ICON)
-    return label
+    return _IconLabel(kind)
 
 
 def _meta_label(text: str) -> QLabel:
@@ -174,6 +185,7 @@ class VoicemailBubble(QFrame):
         self.play_button.setIconSize(QSize(14, 14))
         self.play_button.setToolTip("Abspielen")
         self.play_button.clicked.connect(lambda: self.play_clicked.emit(message))
+        self._playing = False
         self.set_playing(False)
         self.slider = ProgressTrack()
         self.slider.seek_requested.connect(self.seek_requested)
@@ -183,8 +195,9 @@ class VoicemailBubble(QFrame):
         self.delete_button = QPushButton("Löschen")
         self.delete_button.setProperty("variant", "danger-ghost")
         self.delete_button.setProperty("size", "small")
-        self.delete_button.setIcon(theme.icon("trash", "missed", 14))
         self.delete_button.clicked.connect(lambda: self.delete_clicked.emit(message))
+        self._apply_icons()
+        theme.signals.changed.connect(self._apply_icons)
 
         title = QLabel("Anrufbeantworter")
         title.setObjectName("bubbleTitle")
@@ -209,6 +222,13 @@ class VoicemailBubble(QFrame):
         layout.addLayout(player)
         layout.addLayout(foot)
 
+    def _apply_icons(self) -> None:
+        self.delete_button.setIcon(theme.icon("trash", "missed", 14))
+        self.play_button.setIcon(
+            theme.icon("pause" if self._playing else "play", "surface", 14)
+        )
+
     def set_playing(self, playing: bool) -> None:
+        self._playing = playing
         self.play_button.setIcon(theme.icon("pause" if playing else "play", "surface", 14))
         self.play_button.setToolTip("Pause" if playing else "Abspielen")

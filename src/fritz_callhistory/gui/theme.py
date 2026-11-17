@@ -12,7 +12,7 @@ from __future__ import annotations
 from functools import lru_cache
 from importlib import resources
 
-from PySide6.QtCore import QByteArray, QRectF, Qt
+from PySide6.QtCore import QByteArray, QObject, QRectF, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -44,6 +44,16 @@ _DARK = {
 }
 
 _tokens: dict[str, str] = dict(_LIGHT)
+_fonts_loaded = False
+
+
+class _ThemeSignals(QObject):
+    # Nach jedem apply_theme(): Widgets mit Icons/Pixmaps setzen diese neu
+    # (``theme.signals.changed.connect(self._apply_icons)``), Farben kommen aus color().
+    changed = Signal()
+
+
+signals = _ThemeSignals()
 
 
 def color(name: str) -> QColor:
@@ -313,13 +323,16 @@ QLabel[role="error"] {{ color: {t["missed"]}; }}
 def apply_theme(app: QApplication, dark: bool | None = None) -> None:
     """Einmal beim Start: Schriften laden, Fusion-Stil, Palette und Stylesheet setzen.
     Ohne Angabe folgt hell/dunkel der Systemeinstellung."""
-    global _tokens
+    global _tokens, _fonts_loaded
     if dark is None:
         dark = app.styleHints().colorScheme() == Qt.ColorScheme.Dark
     _tokens = dict(_DARK if dark else _LIGHT)
     _icon_pixmap.cache_clear()
-    _load_fonts()
-    app.setStyle("Fusion")
+    if not _fonts_loaded:
+        _load_fonts()
+        _fonts_loaded = True
+    if app.style().objectName().lower() != "fusion":
+        app.setStyle("Fusion")
     app.setPalette(_palette())
     # In Punkt statt Pixel (10.5pt = 14px bei 96 dpi): vorhandener Code rechnet mit
     # font.pointSize() + n, das bei Pixelgrößen -1 liefern würde.
@@ -327,3 +340,17 @@ def apply_theme(app: QApplication, dark: bool | None = None) -> None:
     base.setPointSizeF(10.5)
     app.setFont(base)
     app.setStyleSheet(stylesheet())
+    # Selbst gezeichnete Teile (Delegates, Segment-Schalter, Abzeichen) lesen die Farben erst
+    # beim Zeichnen: alle offenen Widgets neu zeichnen lassen, dann die Icon-Besitzer melden.
+    for widget in app.allWidgets():
+        widget.update()
+    signals.changed.emit()
+
+
+def resolve_dark(appearance: str, app: QApplication) -> bool:
+    """Ob das Design dunkel ist: "dark"/"light" fest, sonst ("system") wie der Desktop."""
+    if appearance == "dark":
+        return True
+    if appearance == "light":
+        return False
+    return app.styleHints().colorScheme() == Qt.ColorScheme.Dark

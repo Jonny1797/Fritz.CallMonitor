@@ -44,6 +44,7 @@ class ChromeBar(QFrame):
         self._message_timer.timeout.connect(lambda: self.message_label.setText(""))
         self._syncing = False
         self._last_sync: datetime | None = None
+        self._brand_icon: QLabel | None = None
 
         self.connection_dot = QLabel()
         self.connection_dot.setObjectName("connectionDot")
@@ -53,11 +54,9 @@ class ChromeBar(QFrame):
         self.message_label = QLabel()
         self.message_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.refresh_button = QPushButton("Aktualisieren")
-        self.refresh_button.setIcon(theme.icon("refresh"))
         self.refresh_button.setProperty("size", "small")
         self.menu_button = QToolButton()
         self.menu_button.setObjectName("chromeMenuButton")
-        self.menu_button.setIcon(theme.icon("menu"))
         self.menu_button.setToolTip("Menü")
         self.menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self._menu = QMenu(self.menu_button)
@@ -68,8 +67,8 @@ class ChromeBar(QFrame):
         row.setContentsMargins(14, vertical, 14, vertical)
         row.setSpacing(14 if header else 10)
         if header:
-            brand_icon = QLabel()
-            brand_icon.setPixmap(theme.icon_pixmap("phone", "fg", 16))
+            self._brand_icon = QLabel()
+            brand_icon = self._brand_icon
             brand = QLabel("Anrufverlauf")
             theme.set_role(brand, "brand")
             row.addWidget(brand_icon)
@@ -89,8 +88,16 @@ class ChromeBar(QFrame):
         row.addWidget(self.menu_button)
         self._row = row
 
+        self._apply_icons()
+        theme.signals.changed.connect(self._apply_icons)
         self.set_connection(CONNECTION_UNKNOWN)
         self._refresh_synced_label()
+
+    def _apply_icons(self) -> None:
+        self.refresh_button.setIcon(theme.icon("refresh"))
+        self.menu_button.setIcon(theme.icon("menu"))
+        if self._brand_icon is not None:
+            self._brand_icon.setPixmap(theme.icon_pixmap("phone", "fg", 16))
 
     def add_trailing_widget(self, widget: QWidget) -> None:
         self._row.insertWidget(self._menu_index, widget)

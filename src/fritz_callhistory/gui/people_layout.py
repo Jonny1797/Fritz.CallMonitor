@@ -104,7 +104,7 @@ class PeopleLayout(MainLayout):
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText("Name oder Nummer")
         self.search_edit.setClearButtonEnabled(True)
-        self.search_edit.addAction(
+        self._search_action = self.search_edit.addAction(
             theme.icon("search", "muted"), QLineEdit.ActionPosition.LeadingPosition
         )
         self._search_timer = install_debounced_search(self.search_edit, self._on_filter_changed)
@@ -145,12 +145,10 @@ class PeopleLayout(MainLayout):
         self.mark_all_seen_button.setProperty("size", "small")
         self.mark_all_seen_button.clicked.connect(self.mark_all_seen)
         self.new_contact_button = QPushButton("Kontakt")
-        self.new_contact_button.setIcon(theme.icon("plus", "accent-fg"))
         self.new_contact_button.setProperty("variant", "primary")
         self.new_contact_button.clicked.connect(self._on_new_contact_clicked)
 
-        brand_icon = QLabel()
-        brand_icon.setPixmap(theme.icon_pixmap("phone", "fg", 16))
+        self._brand_icon = brand_icon = QLabel()
         brand = QLabel("Anrufverlauf")
         brand.setProperty("role", "brand")
         brand_row = QHBoxLayout()
@@ -237,7 +235,8 @@ class PeopleLayout(MainLayout):
         self._backup_dialog.setWindowTitle("Sicherung & Import")
         QVBoxLayout(self._backup_dialog).addWidget(self._backup_panel)
         self.backup_button = QPushButton("Sicherung && Import")
-        self.backup_button.setIcon(theme.icon("archive", "muted"))
+        self._apply_icons()
+        theme.signals.changed.connect(self._apply_icons)
         self.backup_button.setProperty("variant", "ghost")
         self.backup_button.setProperty("size", "small")
         self.backup_button.clicked.connect(self._backup_dialog.show)
@@ -397,6 +396,13 @@ class PeopleLayout(MainLayout):
             return
         self._thread.show_person(current.data(_KEY_ROLE))
         self._right.setCurrentWidget(self._thread)
+
+    def _apply_icons(self) -> None:
+        """Icons setzen; läuft beim Aufbau und bei jedem Designwechsel."""
+        self._search_action.setIcon(theme.icon("search", "muted"))
+        self.new_contact_button.setIcon(theme.icon("plus", "accent-fg"))
+        self._brand_icon.setPixmap(theme.icon_pixmap("phone", "fg", 16))
+        self.backup_button.setIcon(theme.icon("archive", "muted"))
 
     def reload(self) -> None:
         self._backup_panel.refresh()

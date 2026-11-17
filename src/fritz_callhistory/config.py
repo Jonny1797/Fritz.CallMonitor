@@ -16,6 +16,7 @@ from fritz_callhistory.paths import config_file
 
 
 LAYOUTS = ("classic", "people")
+APPEARANCES = ("system", "light", "dark")
 
 
 @dataclass
@@ -28,10 +29,14 @@ class Config:
     minimize_to_tray_on_close: bool = False
     # "classic" = "Drei Spalten", "people" = "Personen"
     layout: str = "classic"
+    # "system" folgt dem Desktop, sonst fest "light" (Hell) bzw. "dark" (Dunkel)
+    appearance: str = "system"
 
     def __post_init__(self) -> None:
         if self.layout not in LAYOUTS:
             self.layout = "classic"
+        if self.appearance not in APPEARANCES:
+            self.appearance = "system"
 
     def resolved_phonebook_ids(self) -> list[int] | None:
         """None bedeutet für den SyncService "alle Telefonbücher der Box"."""

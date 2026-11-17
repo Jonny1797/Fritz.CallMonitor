@@ -17,7 +17,7 @@ from fritz_callhistory.db.connection import connect
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.gui.credentials_dialog import CredentialsDialog
 from fritz_callhistory.gui.icon import app_icon
-from fritz_callhistory.gui.theme import apply_theme
+from fritz_callhistory.gui.theme import apply_theme, resolve_dark
 from fritz_callhistory.gui.main_window import MainWindow
 from fritz_callhistory.paths import database_file
 from fritz_callhistory.sync.box_gateway import BoxGateway
@@ -64,14 +64,14 @@ def _run_first_start_dialog(cfg, gateway: BoxGateway):
 def main() -> int:
     app = QApplication(sys.argv)
     app.setWindowIcon(app_icon())
-    apply_theme(app)
+    cfg = config_module.load()
+    apply_theme(app, dark=resolve_dark(cfg.appearance, app))
     # Muss unabhängig vom Minimize-to-Tray-Setting explizit False sein: sonst
     # könnte Qt beim Verstecken des einzigen Top-Level-Fensters implizit
     # beenden, was closeEvent()'s eigene Minimize-vs-Quit-Entscheidung
     # untergraben würde (siehe MainWindow.closeEvent()).
     app.setQuitOnLastWindowClosed(False)
     connection = connect(database_file())
-    cfg = config_module.load()
     gateway = BoxGateway(cfg, db_path=database_file())
 
     if not gateway.has_credentials:

@@ -44,6 +44,7 @@ def test_menu_button_lists_the_former_menu_actions(qtbot, connection, layout):
     window, _ = _window(qtbot, connection, layout)
 
     assert list(_menu_actions(window)) == [
+        "Dunkles Design",
         "Einstellungen…",
         "Zugangsdaten ändern…",
         "Nach Updates suchen…",

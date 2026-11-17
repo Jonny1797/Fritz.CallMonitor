@@ -119,6 +119,10 @@ def snapshot(out: Path, layout: str, size: tuple[int, int], suffix: str = "") ->
         window._layout._calls_tab.all_calls_view._table.selectRow(0)
     else:
         window._layout.show_person(f"c{anna[0]}")
+    if "--switch" in sys.argv:
+        # Live-Wechsel prüfen: Fenster stand im Gegenteil des Ziels und wird jetzt umgeschaltet.
+        target = "dark" if "--dark" in sys.argv else "light"
+        window._apply_settings_change(Config(layout=layout, appearance=target))
     # Hintergrund-Sync (FakeGateway) auslaufen lassen, dann zeichnen.
     deadline = datetime.now() + timedelta(seconds=1)
     while datetime.now() < deadline:
@@ -141,7 +145,8 @@ def main() -> None:
     if "--plain" not in sys.argv:
         from fritz_callhistory.gui.theme import apply_theme
 
-        apply_theme(app, dark="--dark" in sys.argv)
+        # Mit --switch startet die App im Gegenteil und wird erst im Fenster live umgeschaltet.
+        apply_theme(app, dark=("--dark" in sys.argv) != ("--switch" in sys.argv))
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     suffix = "_dark" if "--dark" in sys.argv else ""
     for layout in ("classic", "people"):
