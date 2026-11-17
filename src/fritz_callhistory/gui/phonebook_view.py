@@ -1,7 +1,7 @@
-"""Lokales, editierbares Telefonbuch ("Telefonbuch"-Tab).
+"""Lokales, editierbares Telefonbuch (Abschnitt "Kontakte").
 
-Getrennt von der Kontakte-Ansicht (anrufbasiert, ein Kontakt pro Nummer,
-automatisch befüllt) - dies hier ist die vom Nutzer gepflegte Quelle der
+Kontakte erscheinen als Zeilen; bearbeitet wird im Detailbereich (``contact_selected``,
+``new_contact_requested``). Dies hier ist die vom Nutzer gepflegte Quelle der
 Wahrheit mit Mehrfachnummern pro Kontakt, Datei-Import/-Export und optionalem
 einmaligen Import aus dem Box-Telefonbuch (siehe fritz/client.py's
 phonebook_contacts_detailed() - ein automatischer Push zur Box ist über
@@ -11,31 +11,36 @@ TR-064 nicht möglich, siehe CLAUDE.md/Planungsnotizen).
 from __future__ import annotations
 
 import sqlite3
+from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QFileDialog,
+    QFrame,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
     QMessageBox,
     QPushButton,
-    QTableView,
     QVBoxLayout,
     QWidget,
 )
 
+from fritz_callhistory.db.repository import LocalPhonebookContact
+from fritz_callhistory.gui import theme
 from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
-from fritz_callhistory.gui.models import (
-    PHONEBOOK_COLUMNS,
-    configure_table,
-    ColumnSortProxy,
-    PhonebookContactListModel,
-    default_or_first_number,
-    focus_search_edit,
-    install_phonebook_call_context_menu,
-    selected_source_row,
+from fritz_callhistory.gui.contact_rows import (
+    ITEM_ROLE,
+    ContactRowDelegate,
+    contact_row,
+    plain_text,
 )
+from fritz_callhistory.gui.models import default_or_first_number, focus_search_edit
+from fritz_callhistory.gui.person_list import ROW_ROLE
 from fritz_callhistory.fritz.exceptions import FritzBoxError
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.sync.box_gateway import BoxGateway
@@ -65,6 +70,7 @@ class PhonebookTab(QWidget):
     contacts_changed = Signal()
     call_requested = Signal(str)
     contact_selected = Signal(int)
+    new_contact_requested = Signal()
     import_from_box_availability_changed = Signal(bool)
 
     def __init__(
@@ -81,71 +87,126 @@ class PhonebookTab(QWidget):
         self._background_tasks = background_tasks
 
         self._search_edit = QLineEdit()
-        self._search_edit.setPlaceholderText("Suche nach Name …")
+        self._search_edit.setPlaceholderText("Kontakte durchsuchen")
+        self._search_edit.setClearButtonEnabled(True)
+        self._search_action = self._search_edit.addAction(
+            theme.icon("search", "muted"), QLineEdit.ActionPosition.LeadingPosition
+        )
         self._search_edit.textChanged.connect(self._reload)
 
-        self._add_button = QPushButton("Neu")
-        self._edit_button = QPushButton("Bearbeiten")
-        self._delete_button = QPushButton("Löschen")
-        self._add_button.clicked.connect(self._on_add_clicked)
-        self._edit_button.clicked.connect(self._on_edit_clicked)
-        self._delete_button.clicked.connect(self._on_delete_clicked)
+        self.new_button = QPushButton("Neuer Kontakt")
+        self.new_button.setProperty("variant", "primary")
+        self.new_button.clicked.connect(self.new_contact_requested)
+        self._apply_icons()
+        theme.signals.changed.connect(self._apply_icons)
 
-        button_row = QHBoxLayout()
-        button_row.addWidget(self._add_button)
-        button_row.addWidget(self._edit_button)
-        button_row.addWidget(self._delete_button)
-        button_row.addStretch()
+        tools = QWidget()
+        tools.setObjectName("callFilterBar")
+        tools_row = QHBoxLayout(tools)
+        tools_row.setContentsMargins(12, 10, 12, 10)
+        tools_row.setSpacing(8)
+        tools_row.addWidget(self._search_edit, 1)
+        tools_row.addWidget(self.new_button)
 
-        self._model = PhonebookContactListModel()
-        self._proxy = ColumnSortProxy(
-            row_getter=self._model.contact_at,
-            columns=PHONEBOOK_COLUMNS,
-        )
-        self._proxy.setSourceModel(self._model)
+        self.contact_list = QListWidget()
+        self.contact_list.setObjectName("callList")
+        self.contact_list.setItemDelegate(ContactRowDelegate(self.contact_list))
+        self.contact_list.setMouseTracking(True)
+        self.contact_list.setFrameShape(QFrame.Shape.NoFrame)
+        self.contact_list.currentItemChanged.connect(self._emit_contact_selected)
+        self.contact_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.contact_list.customContextMenuRequested.connect(self._show_call_menu)
 
-        self._table = QTableView()
-        configure_table(self._table, self._proxy)
-        self._table.doubleClicked.connect(lambda _index: self._on_edit_clicked())
-        self._table.selectionModel().selectionChanged.connect(self._emit_contact_selected)
-        install_phonebook_call_context_menu(
-            self._table, self._proxy, self._model.contact_at, self.call_requested.emit
-        )
+        self.empty_label = QLabel("Keine Kontakte gefunden.")
+        theme.set_role(self.empty_label, "muted")
+        self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(self._search_edit)
-        layout.addLayout(button_row)
-        layout.addWidget(self._table)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(tools)
+        layout.addWidget(self.contact_list, 1)
+        layout.addWidget(self.empty_label, 1)
 
         self._reload()
+
+    def _apply_icons(self) -> None:
+        self.new_button.setIcon(theme.icon("plus", "accent-fg", 14))
+        self._search_action.setIcon(theme.icon("search", "muted"))
 
     @property
     def can_import_from_box(self) -> bool:
         return self._gateway.has_credentials and not self._background_tasks.is_running(_IMPORT_KEY)
 
-    def _reload(self) -> None:
-        self._model.set_contacts(self._telefonbuch.list(self._search_edit.text()))
+    def _reload(self, *_args) -> None:
+        """Liste neu aufbauen (nach Name sortiert); die Auswahl bleibt, ohne Signale."""
+        selected = self._selected_contact_id()
+        contacts = self._telefonbuch.list(self._search_edit.text().strip())
+        self.contact_list.blockSignals(True)
+        try:
+            self.contact_list.clear()
+            for contact in contacts:
+                row = contact_row(contact)
+                item = QListWidgetItem(plain_text(row))
+                item.setData(ROW_ROLE, row)
+                item.setData(ITEM_ROLE, contact)
+                self.contact_list.addItem(item)
+                if contact.id == selected:
+                    self.contact_list.setCurrentItem(item)
+        finally:
+            self.contact_list.blockSignals(False)
+        self.empty_label.setVisible(not contacts)
+        self.contact_list.setVisible(bool(contacts))
+
+    def _selected_contact(self) -> LocalPhonebookContact | None:
+        item = self.contact_list.currentItem()
+        return item.data(ITEM_ROLE) if item is not None else None
 
     def _selected_contact_id(self) -> int | None:
-        indexes = self._table.selectionModel().selectedRows()
-        if not indexes:
-            return None
-        source_row = self._proxy.mapToSource(indexes[0]).row()
-        return self._model.contact_at(source_row).id
+        contact = self._selected_contact()
+        return contact.id if contact is not None else None
+
+    def select_contact(self, contact_id: int | None) -> None:
+        """Wählt einen Kontakt in der Liste, ohne ``contact_selected`` auszulösen."""
+        self.contact_list.blockSignals(True)
+        try:
+            self.contact_list.setCurrentItem(None)
+            for index in range(self.contact_list.count()):
+                item = self.contact_list.item(index)
+                if item.data(ITEM_ROLE).id == contact_id:
+                    self.contact_list.setCurrentItem(item)
+        finally:
+            self.contact_list.blockSignals(False)
+
+    def contact_names(self) -> list[str]:
+        return [
+            self.contact_list.item(i).data(ITEM_ROLE).display_name
+            for i in range(self.contact_list.count())
+        ]
 
     def _emit_contact_selected(self, *_args) -> None:
         contact_id = self._selected_contact_id()
         if contact_id is not None:
             self.contact_selected.emit(contact_id)
 
+    def _show_call_menu(self, position) -> None:
+        item = self.contact_list.itemAt(position)
+        if item is None:
+            return
+        contact = item.data(ITEM_ROLE)
+        menu = QMenu(self.contact_list)
+        for number in contact.numbers:
+            action = menu.addAction(f"{number.number_raw} anrufen")
+            action.triggered.connect(partial(self.call_requested.emit, number.number_normalized))
+        if menu.actions():
+            menu.exec(self.contact_list.viewport().mapToGlobal(position))
+
     def focus_search(self) -> None:
         focus_search_edit(self._search_edit)
 
     def dial_selected(self) -> None:
-        row = selected_source_row(self._table, self._proxy)
-        if row is None:
-            return
-        number = default_or_first_number(self._model.contact_at(row))
+        contact = self._selected_contact()
+        number = default_or_first_number(contact) if contact is not None else None
         if number is not None:
             self.call_requested.emit(number)
 
@@ -159,24 +220,6 @@ class PhonebookTab(QWidget):
         updated = directory.refresh_names()
         if updated:
             self.contacts_changed.emit()
-
-    def _on_add_clicked(self) -> None:
-        dialog = ContactEditDialog(parent=self)
-        if dialog.exec() != ContactEditDialog.DialogCode.Accepted:
-            return
-        self._telefonbuch.create(dialog.contact_draft())
-        self._after_local_change()
-
-    def _on_edit_clicked(self) -> None:
-        contact_id = self._selected_contact_id()
-        if contact_id is None:
-            return
-        existing = self._telefonbuch.get(contact_id)
-        dialog = ContactEditDialog(existing=existing, parent=self)
-        if dialog.exec() != ContactEditDialog.DialogCode.Accepted:
-            return
-        self._telefonbuch.update(contact_id, dialog.contact_draft())
-        self._after_local_change()
 
     def add_or_edit_number(self, number_raw: str) -> None:
         """Einstiegspunkt für Doppelklick auf eine Rufnummer in der Kontakte-
@@ -197,19 +240,6 @@ class PhonebookTab(QWidget):
             self._telefonbuch.update(existing.id, dialog.contact_draft())
         else:
             self._telefonbuch.create(dialog.contact_draft())
-        self._after_local_change()
-
-    def _on_delete_clicked(self) -> None:
-        contact_id = self._selected_contact_id()
-        if contact_id is None:
-            return
-        contact = self._telefonbuch.get(contact_id)
-        answer = QMessageBox.question(
-            self, "Kontakt löschen", f"'{contact.display_name}' wirklich löschen?"
-        )
-        if answer != QMessageBox.StandardButton.Yes:
-            return
-        self._telefonbuch.delete(contact_id)
         self._after_local_change()
 
     def import_from_file(self) -> None:

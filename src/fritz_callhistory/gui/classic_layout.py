@@ -91,8 +91,9 @@ class ClassicLayout(MainLayout):
         self._voicemail_view.message_activated.connect(
             lambda _message: self._detail.voicemail_panel.play()
         )
-        self._phonebook_tab.contact_selected.connect(
-            lambda contact_id: self._detail.show_person(f"c{contact_id}")
+        self._phonebook_tab.contact_selected.connect(self._detail.edit_contact)
+        self._phonebook_tab.new_contact_requested.connect(
+            lambda: self._detail.edit_contact(None)
         )
 
         self._connection = connection
@@ -168,8 +169,12 @@ class ClassicLayout(MainLayout):
         self._update_voicemail_tab_label(count)
         self.unseen_counts_changed.emit(self._calls_tab.new_missed_calls_count, count)
 
-    def _on_contact_changed(self, _person_key: str) -> None:
+    def _on_contact_changed(self, person_key: str) -> None:
         self._phonebook_tab.reload()
+        if not self._detail.editing_contact:
+            self._phonebook_tab.select_contact(None)
+        elif person_key.startswith("c") and person_key[1:].isdigit():
+            self._phonebook_tab.select_contact(int(person_key[1:]))
         self._calls_tab.reload()
         self._running_call.refresh_names()
 
