@@ -154,6 +154,8 @@ class ClassicLayout(MainLayout):
         self._running_call.refresh_names()
         self._calls_tab.reload()
         self._voicemail_view.reload()
+        # Kontakte ebenfalls: nach einer Wiederherstellung ist das Telefonbuch ein anderes.
+        self._phonebook_tab.reload()
         self._detail.reload()
         self._backup_panel.refresh()
 

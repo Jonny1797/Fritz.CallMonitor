@@ -2529,6 +2529,37 @@ def test_backup_then_restore_round_trip(qtbot, tmp_path, mocker, layout):
     assert "wiederhergestellt" in window.statusBar().currentMessage()
 
 
+def test_restore_reloads_contacts_section_in_classic(qtbot, tmp_path, mocker):
+    window, connection = _backup_window(qtbot, tmp_path, "classic")
+    backup_file = tmp_path / "sicherung.sqlite"
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QFileDialog.getSaveFileName",
+        return_value=(str(backup_file), ""),
+    )
+    window._layout._backup_panel.backup_button.click()
+    qtbot.waitUntil(lambda: backup_file.exists(), timeout=3000)
+    qtbot.waitUntil(lambda: not window.background_tasks.is_running("backup"), timeout=3000)
+    LocalPhonebookRepository(connection).create(
+        display_name="Anna", notes=None,
+        numbers=[("+491761111111", "+491761111111", "mobile", True)],
+    )
+    phonebook = window._layout._phonebook_tab
+    phonebook.reload()
+    assert phonebook._model.rowCount() == 1
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QFileDialog.getOpenFileName",
+        return_value=(str(backup_file), ""),
+    )
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QMessageBox.question",
+        return_value=QMessageBox.StandardButton.Yes,
+    )
+
+    window._layout._backup_panel.restore_button.click()
+
+    assert phonebook._model.rowCount() == 0
+
+
 @pytest.mark.parametrize("layout", ["classic", "people"])
 def test_restore_refuses_non_backup_file_and_keeps_data(qtbot, tmp_path, mocker, layout):
     window, connection = _backup_window(qtbot, tmp_path, layout)
