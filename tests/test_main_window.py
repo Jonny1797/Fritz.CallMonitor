@@ -2107,9 +2107,11 @@ def test_classic_selecting_contact_shows_header(qtbot, connection):
     window, _gateway = _classic_window(qtbot, connection)
     window._layout.show_section(2)
 
-    window._layout._phonebook_tab._table.selectRow(0)
+    window._layout._phonebook_tab.contact_list.setCurrentRow(0)
 
-    assert window._layout._detail.person_key == f"c{contact_id}"
+    detail = window._layout._detail
+    assert detail.editing_contact
+    assert detail.contact_editor.contact_id == contact_id
 
 
 def test_classic_section_four_is_backup_placeholder_and_ctrl_4_switches(qtbot, connection):
@@ -2511,7 +2513,7 @@ def test_restore_reloads_contacts_section_in_classic(qtbot, tmp_path, mocker):
     )
     phonebook = window._layout._phonebook_tab
     phonebook.reload()
-    assert phonebook._model.rowCount() == 1
+    assert phonebook.contact_list.count() == 1
     mocker.patch(
         "fritz_callhistory.gui.main_window.QFileDialog.getOpenFileName",
         return_value=(str(backup_file), ""),
@@ -2523,7 +2525,7 @@ def test_restore_reloads_contacts_section_in_classic(qtbot, tmp_path, mocker):
 
     window._layout._backup_panel.restore_button.click()
 
-    assert phonebook._model.rowCount() == 0
+    assert phonebook.contact_list.count() == 0
 
 
 @pytest.mark.parametrize("layout", ["classic", "people"])

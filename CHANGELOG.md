@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The "Kontakte" section of "Drei Spalten" now lists the local phonebook as rows (avatar with
+  initials, name, first number in monospace plus "+n" for more numbers, "Telefonbuch" tag), sorted
+  by name, with a "Kontakte durchsuchen" field (matches name and number) and an accent "Neuer
+  Kontakt" button. Selecting a row or "Neuer Kontakt" opens the contact form in the right pane
+  ("Kontakt bearbeiten" / "Neuer Kontakt", number rows with type and remove button, notes, save,
+  cancel and delete with confirmation) instead of a dialog. The form is one reusable widget that
+  "Personen" still shows inside its edit dialog. Contacts stay local.
 - The right pane of "Drei Spalten" now has the compact mockup structure: the shared person header
   (avatar, name, numbers with type, notes, "Anrufen" buttons, "Bearbeiten" or "Als Kontakt
   speichern"), an "Ausgewählter Anruf" panel (call type icon, bold call type, time, "Dauer" in

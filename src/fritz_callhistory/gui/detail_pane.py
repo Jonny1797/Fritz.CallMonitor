@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollArea,
+    QStackedLayout,
     QVBoxLayout,
     QWidget,
 )
@@ -37,6 +38,7 @@ from fritz_callhistory.fritz import call_types
 from fritz_callhistory.gui import theme
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.gui.contact_actions import ContactActions
+from fritz_callhistory.gui.contact_editor import ContactEditor
 from fritz_callhistory.gui.live_calls import LiveCall, LiveCallState
 from fritz_callhistory.gui.models import port_device_display
 from fritz_callhistory.gui.person_header import PersonHeader
@@ -262,11 +264,22 @@ class DetailPane(QWidget):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(body)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        layout.addWidget(self.header)
-        layout.addWidget(scroll, 1)
+        view = QWidget()
+        view_layout = QVBoxLayout(view)
+        view_layout.setContentsMargins(0, 0, 0, 0)
+        view_layout.setSpacing(0)
+        view_layout.addWidget(self.header)
+        view_layout.addWidget(scroll, 1)
+
+        # Zweite Seite: Formular zum Anlegen/Bearbeiten eines Kontakts
+        self.contact_editor = ContactEditor(connection)
+        self.contact_editor.saved.connect(self._on_contact_saved)
+        self.contact_editor.deleted.connect(self._on_contact_deleted)
+        self.contact_editor.cancelled.connect(self.clear)
+        self._pages = QStackedLayout(self)
+        self._pages.setContentsMargins(0, 0, 0, 0)
+        self._pages.addWidget(view)
+        self._pages.addWidget(self.contact_editor)
         self.clear()
 
     @property
@@ -286,6 +299,7 @@ class DetailPane(QWidget):
     # Öffentliche API
     def clear(self) -> None:
         """Leert den Bereich: keine Person, kein Eintrag, nur der Hinweistext."""
+        self._pages.setCurrentIndex(0)
         self._person_key = None
         self._header_data = None
         self._selected = None
@@ -295,11 +309,25 @@ class DetailPane(QWidget):
         self.status_label.setText("")
         self._update_visibility()
 
+    @property
+    def editing_contact(self) -> bool:
+        return self._pages.currentIndex() == 1
+
+    def edit_contact(self, contact_id: int | None, prefill_number: str | None = None) -> None:
+        """Zeigt das Kontaktformular: ``None`` = neuer Kontakt (optional mit Nummer)."""
+        self.voicemail_panel.stop()
+        if self.contact_editor.edit(contact_id, prefill_number):
+            self._pages.setCurrentIndex(1)
+        else:
+            self.clear()
+
     def show_person(self, person_key: str) -> None:
+        self._pages.setCurrentIndex(0)
         self._selected = None
         self._open(person_key)
 
     def show_call(self, call: CallWithContact | LiveCall) -> None:
+        self._pages.setCurrentIndex(0)
         if isinstance(call, LiveCall):
             number = call.caller_number
         else:
@@ -310,11 +338,12 @@ class DetailPane(QWidget):
         self._open(person_key_of(self._directory.identify(number)))
 
     def show_voicemail(self, message: VoicemailMessageRecord) -> None:
+        self._pages.setCurrentIndex(0)
         self._selected = ("vm", message)
         self._open(person_key_of(self._directory.identify(message.caller_number)))
 
     def reload(self) -> None:
-        if self._person_key is None:
+        if self.editing_contact or self._person_key is None:
             return
         header = person_header(self._conn, self._person_key)
         self._header_data = header
@@ -440,3 +469,10 @@ class DetailPane(QWidget):
         key = self._contact_actions.delete(self._person_key)
         if key is not None:
             self._finish_contact_change(key)
+
+    def _on_contact_saved(self, contact_id: int) -> None:
+        self.contact_changed.emit(f"c{contact_id}")
+
+    def _on_contact_deleted(self, person_key: str) -> None:
+        self.clear()
+        self.contact_changed.emit(person_key)

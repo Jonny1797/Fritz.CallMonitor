@@ -98,6 +98,7 @@ _ICONS = {
     '0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
     "list": '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
     "calendar": '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    "x": '<path d="M6 6l12 12M18 6 6 18"/>',
     "menu": '<path d="M4 7h16M4 12h16M4 17h16"/>',
     "check": '<path d="M5 12l5 5 9-10"/>',
     "download": '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',

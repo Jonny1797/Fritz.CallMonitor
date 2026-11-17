@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QDialog, QMessageBox
+from PySide6.QtWidgets import QDialog
 
 from fritz_callhistory.config import Config
 from fritz_callhistory.db.repository import ContactRepository, LocalPhonebookRepository
@@ -28,8 +28,7 @@ def test_phonebook_tab_shows_seeded_contacts(qtbot, connection):
     tab = _make_tab(connection)
     qtbot.addWidget(tab)
 
-    assert tab._model.rowCount() == 1
-    assert tab._model.contact_at(0).display_name == "Max Mustermann"
+    assert tab.contact_names() == ["Max Mustermann"]
 
 
 def test_phonebook_tab_search_filters_by_name(qtbot, connection):
@@ -42,8 +41,7 @@ def test_phonebook_tab_search_filters_by_name(qtbot, connection):
 
     tab._search_edit.setText("Mustermann")
 
-    assert tab._model.rowCount() == 1
-    assert tab._model.contact_at(0).display_name == "Max Mustermann"
+    assert tab.contact_names() == ["Max Mustermann"]
 
 
 def test_focus_search_focuses_search_edit(qtbot, connection):
@@ -72,7 +70,7 @@ def test_dial_selected_emits_call_requested_for_single_number_contact(qtbot, con
 
     tab = _make_tab(connection)
     qtbot.addWidget(tab)
-    tab._table.selectRow(0)
+    tab.contact_list.setCurrentRow(0)
 
     with qtbot.waitSignal(tab.call_requested, timeout=1000) as blocker:
         tab.dial_selected()
@@ -93,7 +91,7 @@ def test_dial_selected_prefers_default_number_over_first(qtbot, connection):
 
     tab = _make_tab(connection)
     qtbot.addWidget(tab)
-    tab._table.selectRow(0)
+    tab.contact_list.setCurrentRow(0)
 
     with qtbot.waitSignal(tab.call_requested, timeout=1000) as blocker:
         tab.dial_selected()
@@ -125,7 +123,7 @@ def test_dial_selected_does_nothing_for_contact_without_numbers(qtbot, connectio
 
     tab = _make_tab(connection)
     qtbot.addWidget(tab)
-    tab._table.selectRow(0)
+    tab.contact_list.setCurrentRow(0)
     signal_spy = []
     tab.call_requested.connect(signal_spy.append)
 
@@ -146,87 +144,6 @@ def test_import_from_box_enabled_with_fn(qtbot, connection):
     assert tab.can_import_from_box is True
 
 
-def test_add_contact_via_dialog_persists_and_reloads(qtbot, connection, mocker):
-    tab = _make_tab(connection)
-    qtbot.addWidget(tab)
-
-    def fake_exec(self):
-        self._name_edit.setText("Max Mustermann")
-        return QDialog.DialogCode.Accepted
-
-    mocker.patch.object(ContactEditDialog, "exec", fake_exec)
-
-    tab._on_add_clicked()
-
-    assert tab._model.rowCount() == 1
-    assert tab._model.contact_at(0).display_name == "Max Mustermann"
-
-
-def test_edit_contact_updates_existing_entry(qtbot, connection, mocker):
-    repo = LocalPhonebookRepository(connection)
-    contact_id = repo.create(display_name="Max Mustermann", notes=None, numbers=[])
-
-    tab = _make_tab(connection)
-    qtbot.addWidget(tab)
-    tab._table.selectRow(0)
-
-    def fake_exec(self):
-        self._name_edit.setText("Max M. Aktualisiert")
-        return QDialog.DialogCode.Accepted
-
-    mocker.patch.object(ContactEditDialog, "exec", fake_exec)
-
-    tab._on_edit_clicked()
-
-    assert repo.get(contact_id).display_name == "Max M. Aktualisiert"
-
-
-def test_delete_contact_removes_it(qtbot, connection, mocker):
-    repo = LocalPhonebookRepository(connection)
-    repo.create(display_name="Max Mustermann", notes=None, numbers=[])
-
-    tab = _make_tab(connection)
-    qtbot.addWidget(tab)
-    tab._table.selectRow(0)
-
-    mocker.patch(
-        "fritz_callhistory.gui.phonebook_view.QMessageBox.question",
-        return_value=QMessageBox.StandardButton.Yes,
-    )
-
-    tab._on_delete_clicked()
-
-    assert tab._model.rowCount() == 0
-    assert repo.list_all() == []
-
-
-def test_delete_contact_reruns_name_resolution_and_emits_contacts_changed(
-    qtbot, connection, mocker
-):
-    contacts = ContactRepository(connection)
-    caller_id = contacts.upsert("+49301234567")
-    repo = LocalPhonebookRepository(connection)
-    repo.create(
-        display_name="Max Mustermann",
-        notes=None,
-        numbers=[("030 1234567", "+49301234567", "home", False)],
-    )
-    contacts.set_display_names({caller_id: "Max Mustermann"})
-
-    tab = _make_tab(connection)
-    qtbot.addWidget(tab)
-    tab._table.selectRow(0)
-    mocker.patch(
-        "fritz_callhistory.gui.phonebook_view.QMessageBox.question",
-        return_value=QMessageBox.StandardButton.Yes,
-    )
-
-    with qtbot.waitSignal(tab.contacts_changed, timeout=1000):
-        tab._on_delete_clicked()
-
-    assert contacts.search("")[0].display_name is None
-
-
 def test_add_or_edit_number_creates_new_contact_with_prefilled_number(qtbot, connection, mocker):
     tab = _make_tab(connection)
     qtbot.addWidget(tab)
@@ -243,8 +160,7 @@ def test_add_or_edit_number_creates_new_contact_with_prefilled_number(qtbot, con
     tab.add_or_edit_number("0171 2345678")
 
     assert captured_prefill["value"] == "0171 2345678"
-    assert tab._model.rowCount() == 1
-    assert tab._model.contact_at(0).display_name == "Max Mustermann"
+    assert tab.contact_names() == ["Max Mustermann"]
 
 
 def test_add_or_edit_number_edits_existing_contact_for_matching_number(qtbot, connection, mocker):
@@ -268,7 +184,7 @@ def test_add_or_edit_number_edits_existing_contact_for_matching_number(qtbot, co
     tab.add_or_edit_number("0171 2345678")
 
     assert repo.get(contact_id).display_name == "Max M. Aktualisiert"
-    assert tab._model.rowCount() == 1
+    assert tab.contact_list.count() == 1
 
 
 def test_add_or_edit_number_ignores_anonymous_number(qtbot, connection, mocker):
@@ -279,43 +195,7 @@ def test_add_or_edit_number_ignores_anonymous_number(qtbot, connection, mocker):
     tab.add_or_edit_number("")
 
     exec_spy.assert_not_called()
-    assert tab._model.rowCount() == 0
-
-
-def test_table_sorting_cycles_and_edit_still_resolves_correct_contact(qtbot, connection, mocker):
-    repo = LocalPhonebookRepository(connection)
-    id_a = repo.create(display_name="Bertha", notes=None, numbers=[])
-    id_b = repo.create(display_name="Anton", notes=None, numbers=[])
-
-    tab = _make_tab(connection)
-    qtbot.addWidget(tab)
-    header = tab._table.horizontalHeader()
-
-    header.sectionClicked.emit(0)  # Name aufsteigend
-    assert tab._proxy.data(tab._proxy.index(0, 0)) == "Anton"
-
-    tab._table.selectRow(0)
-    assert tab._selected_contact_id() == id_b
-
-    header.sectionClicked.emit(0)  # absteigend
-    assert tab._proxy.data(tab._proxy.index(0, 0)) == "Bertha"
-
-    header.sectionClicked.emit(0)  # zurück zur Ausgangsreihenfolge
-    # list_all() liefert die Ausgangsreihenfolge bereits alphabetisch (ORDER BY
-    # display_name in LocalPhonebookRepository.list_all) - "unsortiert" ist
-    # hier zufällig identisch zu "aufsteigend".
-    tab._table.selectRow(0)
-    assert tab._selected_contact_id() == id_b
-
-    def fake_exec(self):
-        self._name_edit.setText("Anton Aktualisiert")
-        return QDialog.DialogCode.Accepted
-
-    mocker.patch.object(ContactEditDialog, "exec", fake_exec)
-    tab._on_edit_clicked()
-
-    assert repo.get(id_b).display_name == "Anton Aktualisiert"
-    assert repo.get(id_a).display_name == "Bertha"  # unverändert
+    assert tab.contact_list.count() == 0
 
 
 def test_adding_local_contact_renames_matching_call_history_contact(qtbot, connection):

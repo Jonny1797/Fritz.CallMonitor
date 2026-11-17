@@ -131,6 +131,9 @@ def snapshot(out: Path, layout: str, size: tuple[int, int], suffix: str = "") ->
     if layout == "classic":
         for index, name in ((1, "vm"), (2, "contacts"), (3, "backup")):
             window._layout.show_section(index)
+            if name == "contacts":
+                # Kontakt wählen: der Detailbereich zeigt das Formular.
+                window._layout._phonebook_tab.contact_list.setCurrentRow(0)
             if name == "vm":
                 # Nachricht wählen: der Detailbereich zeigt Player und Verlauf.
                 window._layout._voicemail_view._table.selectRow(0)
