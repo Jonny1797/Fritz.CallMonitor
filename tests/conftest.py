@@ -53,3 +53,11 @@ def _no_real_call_monitor(mocker):
     """MainWindow startet den CallMonitor, sobald die Config eine Adresse hat - in Tests
     darf dabei keine echte Verbindung aufgebaut werden (Tests können erneut patchen)."""
     mocker.patch("fritz_callhistory.gui.main_window.CallMonitorThread")
+
+
+def has_window_focus(widget) -> bool:
+    """True, wenn *widget* in seinem Fenster das Fokus-Widget ist.
+
+    Anders als QWidget.hasFocus() hängt das nicht davon ab, dass die offscreen-Plattform
+    das Fenster (asynchron) aktiviert hat - setFocus() merkt sich das Ziel sofort."""
+    return widget.window().focusWidget() is widget

@@ -34,6 +34,7 @@ from fritz_callhistory.gui.main_window import MainWindow
 from fritz_callhistory.gui.phonebook_picker_dialog import PhonebookPickerDialog
 from fritz_callhistory.gui.phonebook_view import PhonebookTab
 from fritz_callhistory.gui.settings_dialog import SettingsDialog
+from tests.conftest import has_window_focus
 from tests.fakes import FakeGateway
 
 
@@ -879,11 +880,11 @@ def test_focus_search_shortcuts_are_wired_to_active_tab(qtbot, connection):
     _activate(qtbot, window)
 
     window._focus_search_shortcut.activated.emit()
-    qtbot.waitUntil(window._layout._calls_tab.all_calls_view.filter_bar.search_edit.hasFocus, timeout=2000)
+    assert has_window_focus(window._layout._calls_tab.all_calls_view.filter_bar.search_edit)
 
     window._layout._calls_tab.all_calls_view.filter_bar.search_edit.clearFocus()
     window._focus_search_shortcut_ctrl_f.activated.emit()
-    qtbot.waitUntil(window._layout._calls_tab.all_calls_view.filter_bar.search_edit.hasFocus, timeout=2000)
+    assert has_window_focus(window._layout._calls_tab.all_calls_view.filter_bar.search_edit)
 
 
 def test_tab_shortcuts_are_wired_to_correct_indices(qtbot, connection):
@@ -1421,7 +1422,7 @@ def test_focus_search_shortcut_on_voicemail_tab_does_nothing_and_does_not_raise(
     window._focus_search_shortcut.activated.emit()
     window._focus_search_shortcut_ctrl_f.activated.emit()
 
-    assert not window._layout._calls_tab.all_calls_view.filter_bar.search_edit.hasFocus()
+    assert not has_window_focus(window._layout._calls_tab.all_calls_view.filter_bar.search_edit)
 
 
 def test_about_dialog_shows_name_version_repo_python_and_qt(qtbot, connection, mocker):
@@ -2066,12 +2067,10 @@ def test_people_thread_respects_date_range_and_shows_reset(qtbot, connection):
 def test_people_search_shortcut_focuses_sidebar_search(qtbot, connection):
     window, _gateway = _people_window(qtbot, connection)
     window.show()
-    qtbot.waitExposed(window)
-    window.activateWindow()
 
     window._layout.focus_search()
 
-    qtbot.waitUntil(lambda: window._layout.search_edit.hasFocus(), timeout=2000)
+    assert has_window_focus(window._layout.search_edit)
 
 
 def _classic_window(qtbot, connection):

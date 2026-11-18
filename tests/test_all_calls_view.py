@@ -11,6 +11,7 @@ from fritz_callhistory.db.repository import (
 from fritz_callhistory.gui.all_calls_view import _LAST_SEEN_KEY, AllCallsView
 from fritz_callhistory.gui.call_list import ITEM_ROLE, ROW_ROLE
 from fritz_callhistory.gui.live_calls import LiveCall, LiveCallState
+from tests.conftest import has_window_focus
 
 
 def _insert_call(calls, *, contact_id, call_date, call_type=1, number="+491234567", duration=30):
@@ -364,12 +365,10 @@ def test_dial_selected_does_nothing_for_anonymous_contact_and_live_call(qtbot, c
 def test_focus_search_focuses_search_edit(qtbot, connection):
     view = _view(qtbot, connection)
     view.filter_bar.show()
-    qtbot.waitExposed(view.filter_bar)
-    view.filter_bar.activateWindow()
 
     view.focus_search()
 
-    qtbot.waitUntil(view.filter_bar.search_edit.hasFocus, timeout=2000)
+    assert has_window_focus(view.filter_bar.search_edit)
 
 
 # --- Gesehen ------------------------------------------------------------------------
