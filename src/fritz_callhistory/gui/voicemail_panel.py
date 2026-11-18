@@ -22,8 +22,7 @@ from fritz_callhistory.db.repository import VoicemailMessageRecord, VoicemailRep
 from fritz_callhistory.fritz.exceptions import FritzBoxError
 from fritz_callhistory.gui import theme
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
-from fritz_callhistory.gui.format import format_ms
-from fritz_callhistory.gui.person_list import format_when
+from fritz_callhistory.gui.format import format_ms, format_when
 from fritz_callhistory.gui.thread_items import ProgressTrack
 from fritz_callhistory.gui.voicemail_player import VoicemailPlayer
 from fritz_callhistory.gui.widgets import StatusLabel, section_title

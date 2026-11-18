@@ -25,12 +25,12 @@ from fritz_callhistory.gui.contact_actions import ContactActions
 from fritz_callhistory.gui.format import (
     day_label,
     entry_count_text,
+    format_duration,
     format_ms,
     number_type_label,
 )
 from fritz_callhistory.gui.models import port_device_display
 from fritz_callhistory.gui.person_header import PersonHeader
-from fritz_callhistory.gui.person_list import format_duration
 from fritz_callhistory.gui.voicemail_player import VoicemailPlayer
 from fritz_callhistory.gui.thread_items import (
     CallBubble,

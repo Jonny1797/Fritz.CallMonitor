@@ -1,6 +1,6 @@
 from datetime import date
 
-from fritz_callhistory.gui.person_list import detail_text, format_duration, format_when, initials, kind_of
+from fritz_callhistory.gui.format import detail_text, format_duration, format_when, initials, kind_of
 
 TODAY = date(2026, 11, 17)
 

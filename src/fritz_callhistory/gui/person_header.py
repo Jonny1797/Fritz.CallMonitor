@@ -19,8 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from fritz_callhistory.gui import theme
-from fritz_callhistory.gui.format import number_type_label
-from fritz_callhistory.gui.person_list import initials
+from fritz_callhistory.gui.format import initials, number_type_label
 from fritz_callhistory.gui.widgets import FlowLayout
 from fritz_callhistory.sync.history import PersonHeader as PersonHeaderData
 from fritz_callhistory.sync.normalize import format_number_display

@@ -32,13 +32,16 @@ from fritz_callhistory.gui.call_list import (
     CallRowDelegate,
     plain_text,
 )
-from fritz_callhistory.gui.format import number_type_label
-from fritz_callhistory.gui.person_list import format_duration, format_when
+from fritz_callhistory.gui.format import (
+    NOT_IN_PHONEBOOK,
+    format_duration,
+    format_when,
+    number_type_label,
+)
 from fritz_callhistory.sync.caller_directory import CallerDirectory, CallerIdentity
 from fritz_callhistory.sync.normalize import format_number_display
 
 _EMPTY_TEXT = "Keine Nachrichten für diese Suche oder diesen Zeitraum."
-_NOT_IN_PHONEBOOK = "nicht im Telefonbuch"
 _LIST_PAGE = 0
 _EMPTY_PAGE = 1
 
@@ -62,7 +65,7 @@ def voicemail_row(
     elif identity.is_anonymous:
         sub = ""
     else:
-        sub = _NOT_IN_PHONEBOOK
+        sub = NOT_IN_PHONEBOOK
     return CallRow(
         name=name,
         kind="vm",
