@@ -144,7 +144,7 @@ def test_other_shortcuts_remain(qtbot, connection, layout):
     assert window._focus_search_shortcut.key() == QKeySequence("/")
     assert window._focus_search_shortcut_ctrl_f.key() == QKeySequence("Ctrl+F")
     assert window._dial_selected_shortcut.key() == QKeySequence("Ctrl+D")
-    assert [s.key().toString() for s in window._tab_shortcuts] == [
+    assert [s.key().toString() for s in window._section_shortcuts] == [
         "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4"
     ]
 

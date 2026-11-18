@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
 )
 
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
-from fritz_callhistory.gui.backup_panel import BackupPanel
 from fritz_callhistory.gui.calls_tab import CallsTab
 from fritz_callhistory.gui.detail_pane import DetailPane
 from fritz_callhistory.gui.main_layout import MainLayout
@@ -66,20 +65,7 @@ class ClassicLayout(MainLayout):
         self._phonebook_tab = PhonebookTab(connection, background_tasks, gateway)
         self._phonebook_tab.contacts_changed.connect(self._calls_tab.reload)
         self._phonebook_tab.call_requested.connect(self.call_requested)
-        self._phonebook_tab.import_from_box_availability_changed.connect(
-            self.import_from_box_availability_changed
-        )
-        self._phonebook_tab.import_from_box_availability_changed.connect(
-            self._backup_panel_import_availability
-        )
-
-        self._backup_panel = BackupPanel(connection)
-        self._backup_panel.backup_requested.connect(self.backup_requested)
-        self._backup_panel.restore_requested.connect(self.restore_requested)
-        self._backup_panel.import_from_box_requested.connect(self.box_import_requested)
-        self._backup_panel.import_from_file_requested.connect(self.import_from_file)
-        self._backup_panel.export_to_file_requested.connect(self.export_to_file)
-        self._backup_panel.set_import_from_box_enabled(self._phonebook_tab.can_import_from_box)
+        self._backup_panel = self._make_backup_panel(connection, self._phonebook_tab)
 
         self._detail = DetailPane(connection, background_tasks, gateway)
         self._detail.call_requested.connect(self.call_requested)
@@ -113,8 +99,8 @@ class ClassicLayout(MainLayout):
         # new_missed_calls_changed-Emission kam daher ohne Empfänger an.
         # Deshalb hier einmalig den bereits berechneten, gecachten Wert direkt
         # abfragen statt nur aufs Signal zu vertrauen.
-        self._update_all_calls_tab_label(self._calls_tab.new_missed_calls_count)
-        self._update_voicemail_tab_label(self._voicemail_view.new_voicemail_count)
+        self._set_calls_badge(self._calls_tab.new_missed_calls_count)
+        self._set_voicemail_badge(self._voicemail_view.new_voicemail_count)
         self._update_stored_entries()
 
         splitter = QSplitter()
@@ -168,11 +154,11 @@ class ClassicLayout(MainLayout):
         # "Sicherung & Import" belegt Liste und Detailbereich gemeinsam.
         self._detail.setVisible(row != _BACKUP_SECTION)
 
-    # Zähler/Beschriftungen
-    def _update_all_calls_tab_label(self, count: int) -> None:
+    # Zähler (Badges in der Navigation)
+    def _set_calls_badge(self, count: int) -> None:
         self._nav.set_badge(0, count)
 
-    def _update_voicemail_tab_label(self, count: int) -> None:
+    def _set_voicemail_badge(self, count: int) -> None:
         self._nav.set_badge(1, count)
 
     def _update_stored_entries(self) -> None:
@@ -180,11 +166,11 @@ class ClassicLayout(MainLayout):
         self._nav.set_stored_entries(info.calls + info.voicemails)
 
     def _on_new_missed_calls_changed(self, count: int) -> None:
-        self._update_all_calls_tab_label(count)
+        self._set_calls_badge(count)
         self.unseen_counts_changed.emit(count, self._voicemail_view.new_voicemail_count)
 
     def _on_new_voicemail_count_changed(self, count: int) -> None:
-        self._update_voicemail_tab_label(count)
+        self._set_voicemail_badge(count)
         self.unseen_counts_changed.emit(self._calls_tab.new_missed_calls_count, count)
 
     def _on_contact_changed(self, person_key: str) -> None:
@@ -195,9 +181,6 @@ class ClassicLayout(MainLayout):
             self._phonebook_tab.select_contact(int(person_key[1:]))
         self._calls_tab.reload()
         self._running_call.refresh_names()
-
-    def _backup_panel_import_availability(self, available: bool) -> None:
-        self._backup_panel.set_import_from_box_enabled(available)
 
     def refresh_import_from_box_enabled(self) -> None:
         self._backup_panel.set_import_from_box_enabled(self._phonebook_tab.can_import_from_box)

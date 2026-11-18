@@ -6,14 +6,19 @@ eine Anordnung (noch) nicht unterstützt, dürfen leer bleiben."""
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QWidget
 
+from fritz_callhistory.gui.backup_panel import BackupPanel
 from fritz_callhistory.gui.window_chrome import ChromeBar
+
+if TYPE_CHECKING:
+    from fritz_callhistory.gui.phonebook_view import PhonebookTab
 
 
 class MainLayout(QWidget):
@@ -34,6 +39,26 @@ class MainLayout(QWidget):
 
     # Kopf- bzw. Statusleiste (Verbindung, Stand, Aktualisieren, Menü); setzt die Anordnung.
     chrome: ChromeBar | None = None
+
+    def _make_backup_panel(
+        self, connection: sqlite3.Connection, phonebook_tab: PhonebookTab
+    ) -> BackupPanel:
+        """"Sicherung & Import" samt Verdrahtung - gleich in beiden Anordnungen; die
+        Telefonbuch-Aktionen laufen über *phonebook_tab*."""
+        panel = BackupPanel(connection)
+        panel.backup_requested.connect(self.backup_requested)
+        panel.restore_requested.connect(self.restore_requested)
+        panel.import_from_box_requested.connect(self.box_import_requested)
+        panel.import_from_file_requested.connect(self.import_from_file)
+        panel.export_to_file_requested.connect(self.export_to_file)
+        panel.set_import_from_box_enabled(phonebook_tab.can_import_from_box)
+        phonebook_tab.import_from_box_availability_changed.connect(
+            self.import_from_box_availability_changed
+        )
+        phonebook_tab.import_from_box_availability_changed.connect(
+            panel.set_import_from_box_enabled
+        )
+        return panel
 
     def bind_window_actions(self, sync_action: QAction, menu_actions: list[QAction]) -> None:
         """Platziert Schaltflächen für Aktionen, die dem Hauptfenster gehören."""

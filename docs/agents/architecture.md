@@ -29,5 +29,5 @@ Package: `src/fritz_callhistory/`.
 
 ## Conventions
 
-- Search is debounced (`install_debounced_search` in `gui/models.py`) and filtered SQL-side with `LIKE` in the repositories, not in a Qt proxy.
+- Search is debounced (`install_debounced_search` in `gui/models.py`), never in a Qt proxy. The flat lists (call list, voicemails, Telefonbuch) filter SQL-side with `LIKE` in the repositories. The Person views (`sync/history.py`: `people()`, `entries()`) filter in Python with `CallerDirectory.matches()`: a Person spans several numbers and its name comes from the Caller directory, so this keeps one matching rule. They load every call and voicemail per query; move this into SQL if large histories get slow.
 - **Never put the Fritz!Box password in the config file** — keyring only (`credentials.py`).

@@ -8,7 +8,8 @@ from fritz_callhistory.db.repository import (
     LocalPhonebookRepository,
     SyncStateRepository,
 )
-from fritz_callhistory.gui.all_calls_view import _LAST_SEEN_KEY, AllCallsView
+from fritz_callhistory.gui.all_calls_view import AllCallsView
+from fritz_callhistory.sync.history import GLOBAL_SEEN_KEY
 from fritz_callhistory.gui.call_list import ITEM_ROLE, ROW_ROLE
 from fritz_callhistory.gui.live_calls import LiveCall, LiveCallState
 from tests.conftest import has_window_focus
@@ -191,7 +192,7 @@ def test_kind_switch_filters_by_call_type(qtbot, connection):
 
 
 def test_only_unseen_shows_just_unseen_missed_calls(qtbot, connection):
-    SyncStateRepository(connection).set(_LAST_SEEN_KEY, "2026-06-10T00:00:00")
+    SyncStateRepository(connection).set(GLOBAL_SEEN_KEY, "2026-06-10T00:00:00")
     _seed(
         connection,
         ("+491111", "2026-06-05T10:00:00", 2),  # alt
@@ -377,13 +378,13 @@ def test_focus_search_focuses_search_edit(qtbot, connection):
 def test_last_seen_at_is_lazily_initialized_on_first_use(qtbot, connection):
     view = _view(qtbot, connection)
 
-    stored = SyncStateRepository(connection).get(_LAST_SEEN_KEY)
+    stored = SyncStateRepository(connection).get(GLOBAL_SEEN_KEY)
     assert stored == _fixed_now().isoformat()
     assert view._last_seen_at == stored
 
 
 def test_last_seen_at_is_not_overwritten_if_already_set(qtbot, connection):
-    SyncStateRepository(connection).set(_LAST_SEEN_KEY, "2020-01-01T00:00:00")
+    SyncStateRepository(connection).set(GLOBAL_SEEN_KEY, "2020-01-01T00:00:00")
 
     view = _view(qtbot, connection)
 
@@ -400,7 +401,7 @@ def test_existing_missed_calls_are_not_unseen_on_first_ever_start(qtbot, connect
 
 
 def test_mark_seen_button_only_shows_while_unseen_calls_exist(qtbot, connection):
-    SyncStateRepository(connection).set(_LAST_SEEN_KEY, "2026-06-01T00:00:00")
+    SyncStateRepository(connection).set(GLOBAL_SEEN_KEY, "2026-06-01T00:00:00")
     _seed(connection, ("+491234567", "2026-06-05T10:00:00", 2))
     view = _view(qtbot, connection)
     button = view.filter_bar.mark_seen_button
@@ -412,7 +413,7 @@ def test_mark_seen_button_only_shows_while_unseen_calls_exist(qtbot, connection)
 
 
 def test_mark_seen_persists_clears_highlight_and_emits_count(qtbot, connection):
-    SyncStateRepository(connection).set(_LAST_SEEN_KEY, "2026-06-01T00:00:00")
+    SyncStateRepository(connection).set(GLOBAL_SEEN_KEY, "2026-06-01T00:00:00")
     _seed(connection, ("+491234567", "2026-06-05T10:00:00", 2))
     view = _view(qtbot, connection)
     assert _rows(view)[0].unseen
@@ -422,12 +423,12 @@ def test_mark_seen_persists_clears_highlight_and_emits_count(qtbot, connection):
         view.filter_bar.mark_seen_button.click()
 
     assert blocker.args == [0]
-    assert SyncStateRepository(connection).get(_LAST_SEEN_KEY) == _fixed_now().isoformat()
+    assert SyncStateRepository(connection).get(GLOBAL_SEEN_KEY) == _fixed_now().isoformat()
     assert not _rows(view)[0].unseen
 
 
 def test_new_missed_count_is_independent_of_search(qtbot, connection):
-    SyncStateRepository(connection).set(_LAST_SEEN_KEY, "2026-06-01T00:00:00")
+    SyncStateRepository(connection).set(GLOBAL_SEEN_KEY, "2026-06-01T00:00:00")
     _seed(
         connection,
         ("+491111", "2026-06-05T10:00:00", 2),

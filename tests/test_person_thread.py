@@ -3,7 +3,7 @@
 from PySide6.QtWidgets import QFrame, QLabel
 
 from fritz_callhistory.db.repository import LocalPhonebookRepository, SyncStateRepository
-from fritz_callhistory.gui.all_calls_view import _LAST_SEEN_KEY
+from fritz_callhistory.sync.history import GLOBAL_SEEN_KEY
 from fritz_callhistory.gui.person_header import PersonHeader
 from fritz_callhistory.sync.caller_directory import CallerDirectory
 from tests.test_main_window import _people_window, _store_call, _store_voicemail
@@ -72,7 +72,7 @@ def test_day_separator_pills_between_days(qtbot, connection):
 
 def test_unseen_entries_carry_unseen_property(qtbot, connection):
     _store_call(connection, "+49301234567", "2026-06-01T10:00:00", call_type=2)
-    SyncStateRepository(connection).set(_LAST_SEEN_KEY, "2000-01-01T00:00:00")
+    SyncStateRepository(connection).set(GLOBAL_SEEN_KEY, "2000-01-01T00:00:00")
     window, _gateway = _people_window(qtbot, connection)
     # Erster Aufruf markiert erst nach dem Aufbau als gesehen
     window._layout.show_person("n+49301234567")

@@ -45,12 +45,11 @@ from fritz_callhistory.gui.models import (
     set_search_text_silently,
 )
 from fritz_callhistory.sync.caller_directory import CallerDirectory
-from fritz_callhistory.sync.history import is_unseen_call, person_key_of
+from fritz_callhistory.sync.history import GLOBAL_SEEN_KEY, is_unseen_call, person_key_of
 from fritz_callhistory.sync.normalize import format_number_display
 
 _ISO_DAY_START = "T00:00:00"
 _ISO_DAY_END = "T23:59:59"
-_LAST_SEEN_KEY = "missed_calls_last_seen_at"
 _EMPTY_TEXT = "Keine Einträge für diese Suche oder diesen Zeitraum."
 
 # Anrufart der Filterleiste -> Box-Codes
@@ -136,17 +135,17 @@ class AllCallsView(QWidget):
         return self._new_missed_count
 
     def _load_or_init_last_seen_at(self) -> str:
-        value = self._sync_state.get(_LAST_SEEN_KEY)
+        value = self._sync_state.get(GLOBAL_SEEN_KEY)
         if value is None:
             # Erstlauf (keine bestehende Installation oder Update mit bereits
             # vorhandener Historie): nichts rückwirkend als "neu" markieren.
             value = self._now_provider().isoformat()
-            self._sync_state.set(_LAST_SEEN_KEY, value)
+            self._sync_state.set(GLOBAL_SEEN_KEY, value)
         return value
 
     def _on_mark_seen_clicked(self) -> None:
         self._last_seen_at = self._now_provider().isoformat()
-        self._sync_state.set(_LAST_SEEN_KEY, self._last_seen_at)
+        self._sync_state.set(GLOBAL_SEEN_KEY, self._last_seen_at)
         self._reload()
 
     def reload(self) -> None:

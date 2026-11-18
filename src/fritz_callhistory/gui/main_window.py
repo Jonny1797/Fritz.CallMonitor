@@ -169,8 +169,8 @@ class MainWindow(QMainWindow):
         self._dial_selected_shortcut = QShortcut(QKeySequence("Ctrl+D"), self)
         self._dial_selected_shortcut.activated.connect(self._dial_selected)
 
-        self._tab_shortcuts = [QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self) for i in range(_MAX_SECTIONS)]
-        for i, shortcut in enumerate(self._tab_shortcuts):
+        self._section_shortcuts = [QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self) for i in range(_MAX_SECTIONS)]
+        for i, shortcut in enumerate(self._section_shortcuts):
             shortcut.activated.connect(lambda index=i: self._layout.show_section(index))
 
         self._refresh_credentials_state()

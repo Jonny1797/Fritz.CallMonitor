@@ -27,7 +27,7 @@ from fritz_callhistory.fritz.exceptions import (
     FritzBoxConnectionError,
     FritzBoxError,
 )
-from fritz_callhistory.gui.all_calls_view import _LAST_SEEN_KEY
+from fritz_callhistory.sync.history import GLOBAL_SEEN_KEY
 from fritz_callhistory.sync.caller_directory import CallerDirectory
 from fritz_callhistory.gui.call_list import ROW_ROLE
 from fritz_callhistory.gui.main_window import MainWindow
@@ -759,7 +759,7 @@ def test_main_window_has_three_tabs(qtbot, connection):
 
 
 def test_all_calls_tab_label_shows_new_missed_count_on_startup(qtbot, connection):
-    SyncStateRepository(connection).set(_LAST_SEEN_KEY, "2026-06-01T00:00:00")
+    SyncStateRepository(connection).set(GLOBAL_SEEN_KEY, "2026-06-01T00:00:00")
     contacts = ContactRepository(connection)
     calls = CallRepository(connection)
     contact_id = contacts.upsert("+491234567")
@@ -790,7 +790,7 @@ def test_all_calls_tab_label_stays_plain_when_no_new_missed_calls(qtbot, connect
 
 
 def test_all_calls_tab_label_updates_after_manual_reload(qtbot, connection):
-    SyncStateRepository(connection).set(_LAST_SEEN_KEY, "2026-06-01T00:00:00")
+    SyncStateRepository(connection).set(GLOBAL_SEEN_KEY, "2026-06-01T00:00:00")
     window = _make_window(connection)
     qtbot.addWidget(window)
     assert window._layout._nav.badge(0) == ""
@@ -887,23 +887,23 @@ def test_focus_search_shortcuts_are_wired_to_active_tab(qtbot, connection):
     assert has_window_focus(window._layout._calls_tab.all_calls_view.filter_bar.search_edit)
 
 
-def test_tab_shortcuts_are_wired_to_correct_indices(qtbot, connection):
+def test_section_shortcuts_are_wired_to_correct_indices(qtbot, connection):
     window = _make_window(connection)
     qtbot.addWidget(window)
-    assert [sc.key() for sc in window._tab_shortcuts] == [
+    assert [sc.key() for sc in window._section_shortcuts] == [
         QKeySequence("Ctrl+1"),
         QKeySequence("Ctrl+2"),
         QKeySequence("Ctrl+3"),
         QKeySequence("Ctrl+4"),
     ]
 
-    window._tab_shortcuts[1].activated.emit()
+    window._section_shortcuts[1].activated.emit()
     assert window._layout._nav.currentRow() == 1
 
-    window._tab_shortcuts[2].activated.emit()
+    window._section_shortcuts[2].activated.emit()
     assert window._layout._nav.currentRow() == 2
 
-    window._tab_shortcuts[0].activated.emit()
+    window._section_shortcuts[0].activated.emit()
     assert window._layout._nav.currentRow() == 0
 
 
@@ -2041,7 +2041,10 @@ def test_filter_survives_layout_switch_both_ways(qtbot, connection):
     layout.from_edit.setDate(QDate(2026, 11, 8))
 
     window._apply_settings_change(Config(layout="classic"))
-    assert window._layout.filter_state()["search"] == "0171"
+    # Sichtbar in der Filterleiste der Anrufliste, nicht nur durchgereicht.
+    bar = window._layout._calls_tab.all_calls_view.filter_bar
+    assert bar.search_edit.text() == "0171"
+    assert bar.date_from() == Date(2026, 11, 8)
     window._apply_settings_change(Config(layout="people"))
 
     state = window._layout.filter_state()
@@ -2206,7 +2209,7 @@ def test_classic_selecting_contact_shows_header(qtbot, connection):
 def test_classic_section_four_is_backup_placeholder_and_ctrl_4_switches(qtbot, connection):
     window, _gateway = _classic_window(qtbot, connection)
 
-    window._tab_shortcuts[3].activated.emit()
+    window._section_shortcuts[3].activated.emit()
 
     assert window._layout._nav.label(3) == "Sicherung & Import"
     assert window._layout._stack.currentIndex() == 3
@@ -2217,7 +2220,7 @@ def test_classic_section_four_is_backup_placeholder_and_ctrl_4_switches(qtbot, c
 
 
 def _seen_baseline(connection):
-    SyncStateRepository(connection).set("missed_calls_last_seen_at", "2026-06-01T00:00:00")
+    SyncStateRepository(connection).set(GLOBAL_SEEN_KEY, "2026-06-01T00:00:00")
 
 
 def _unseen_fixture(connection):

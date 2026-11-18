@@ -28,7 +28,6 @@ from fritz_callhistory.db.repository import SyncStateRepository
 from fritz_callhistory.fritz import call_types
 from fritz_callhistory.gui import theme
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
-from fritz_callhistory.gui.backup_panel import BackupPanel
 from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
 from fritz_callhistory.gui.main_layout import MainLayout
 from fritz_callhistory.gui.window_chrome import ChromeBar
@@ -48,6 +47,7 @@ from fritz_callhistory.gui.phonebook_view import PhonebookTab
 from fritz_callhistory.sync.box_gateway import BoxGateway
 from fritz_callhistory.sync.caller_directory import CallerDirectory
 from fritz_callhistory.sync.history import (
+    GLOBAL_SEEN_KEY,
     HistoryFilter,
     PersonSummary,
     entries,
@@ -216,16 +216,7 @@ class PeopleLayout(MainLayout):
         self._phonebook_tab.setParent(self)
         self._phonebook_tab.hide()
         self._phonebook_tab.contacts_changed.connect(self.reload)
-        self._phonebook_tab.import_from_box_availability_changed.connect(
-            self.import_from_box_availability_changed
-        )
-        self._backup_panel = BackupPanel(connection)
-        self._backup_panel.backup_requested.connect(self.backup_requested)
-        self._backup_panel.restore_requested.connect(self.restore_requested)
-        self._backup_panel.import_from_box_requested.connect(self.box_import_requested)
-        self._backup_panel.import_from_file_requested.connect(self.import_from_file)
-        self._backup_panel.export_to_file_requested.connect(self.export_to_file)
-        self._backup_panel.set_import_from_box_enabled(self._phonebook_tab.can_import_from_box)
+        self._backup_panel = self._make_backup_panel(connection, self._phonebook_tab)
         self._backup_dialog = QDialog(self)
         self._backup_dialog.setWindowTitle("Sicherung & Import")
         self._backup_dialog.resize(640, 380)
@@ -357,7 +348,7 @@ class PeopleLayout(MainLayout):
 
     def mark_all_seen(self) -> None:
         """"Alle als gesehen markieren": verschiebt den globalen Zeitpunkt auf jetzt."""
-        SyncStateRepository(self._conn).set("missed_calls_last_seen_at", datetime.now().isoformat())
+        SyncStateRepository(self._conn).set(GLOBAL_SEEN_KEY, datetime.now().isoformat())
         self.reload()
 
     @staticmethod
