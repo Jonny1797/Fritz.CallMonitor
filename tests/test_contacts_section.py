@@ -181,3 +181,18 @@ def test_personen_dialog_uses_the_same_form_widget(qtbot):
     qtbot.addWidget(dialog)
 
     assert isinstance(dialog.form, ContactForm)
+
+
+def test_number_field_shows_a_long_number_at_narrow_pane_width(qtbot):
+    # Rechte Spalte ca. 295 px breit, abzüglich Rand des Editors.
+    form = ContactForm()
+    qtbot.addWidget(form)
+    form.add_number_row("+49 176 11111111", "mobile", False)
+    form.add_number_row("+49 30 1234567", "home", True)
+    form.setFixedWidth(263)
+    form.show()
+    qtbot.waitExposed(form)
+
+    for _container, number_edit, _combo, _radio in form.number_rows:
+        needed = number_edit.fontMetrics().horizontalAdvance("+49 176 11111111") + 20
+        assert number_edit.width() >= needed, number_edit.width()
