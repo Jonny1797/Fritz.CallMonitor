@@ -105,7 +105,7 @@ def test_play_starts_playback_and_second_click_pauses_without_refetch(qtbot, con
     assert gateway.count("voicemail_audio") == 1
     qtbot.waitUntil(lambda: not window.background_tasks.is_running("voicemail-audio"))
 
-    [bubble] = thread.findChildren(QFrame, "voicemailBubble")  # nach dem Nachladen neu gebaut
+    [bubble] = thread._bubbles.values()  # nach dem Nachladen neu gebaut
     bubble.play_button.click()
 
     assert not thread._voicemail_player.is_playing()

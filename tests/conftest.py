@@ -24,7 +24,7 @@ def close_main_windows() -> None:
         return
     # Ausstehende Entprellungs-Timer (Suche: 250 ms) überleben sonst den Test und feuern
     # in einem späteren auf der dann geschlossenen Verbindung.
-    for widget in QApplication.allWidgets():
+    for widget in QApplication.topLevelWidgets():
         for timer in widget.findChildren(QTimer):
             timer.stop()
     for widget in QApplication.topLevelWidgets():
