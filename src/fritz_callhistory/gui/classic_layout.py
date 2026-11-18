@@ -9,6 +9,7 @@ from typing import Any
 
 from PySide6.QtWidgets import (
     QHBoxLayout,
+    QListWidget,
     QSplitter,
     QVBoxLayout,
     QWidget,
@@ -105,8 +106,7 @@ class ClassicLayout(MainLayout):
         self._stack.addWidget(self._backup_panel)
         self._nav.currentRowChanged.connect(self._stack.setCurrentIndex)
         self._nav.currentRowChanged.connect(self._update_detail_visibility)
-        # Der Detailbereich zeigt nie eine Person aus der vorherigen Ansicht.
-        self._nav.currentRowChanged.connect(lambda _row: self._detail.clear())
+        self._nav.currentRowChanged.connect(self._reset_selection)
         self._nav.setCurrentRow(0)
         # AllCallsView.__init__ (innerhalb CallsTab) hat _reload() bereits vor
         # der obigen Signal-Verbindung ausgeführt - die erste
@@ -149,6 +149,20 @@ class ClassicLayout(MainLayout):
         layout.addWidget(self.chrome)
         layout.addWidget(self._running_call)
         layout.addWidget(body, 1)
+
+    def _reset_selection(self, _row: int) -> None:
+        # Der Detailbereich zeigt nie eine Person aus der vorherigen Ansicht. Auch die
+        # Listen verlieren ihre Auswahl: sonst bliebe ein Eintrag markiert, dessen
+        # erneutes Anklicken kein currentItemChanged mehr auslöst - bei nur einem
+        # Eintrag ließe sich der Detailbereich dann gar nicht mehr füllen.
+        for entries in self._stack.findChildren(QListWidget):
+            entries.blockSignals(True)
+            try:
+                entries.setCurrentItem(None)
+                entries.clearSelection()
+            finally:
+                entries.blockSignals(False)
+        self._detail.clear()
 
     def _update_detail_visibility(self, row: int) -> None:
         # "Sicherung & Import" belegt Liste und Detailbereich gemeinsam.

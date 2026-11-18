@@ -175,3 +175,33 @@ def test_switching_section_clears_pane(qtbot, connection):
 def test_buttons_are_plain_push_buttons(qtbot, connection):
     window, _ = _classic_window(qtbot, connection)
     assert all(isinstance(b, QPushButton) for b in _detail(window).findChildren(QPushButton))
+
+
+def test_switching_sections_clears_list_selection_so_entry_can_be_reselected(qtbot, connection):
+    # Bug: Ansicht verlassen leert den Detailbereich, die Liste behielt aber die
+    # Auswahl - ein erneuter Klick auf den einzigen Eintrag löste nichts mehr aus.
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
+    _store_voicemail(connection, "+49301234567", "2026-06-03T09:00:00")
+    _anna(connection)
+    window, _ = _classic_window(qtbot, connection)
+    window.show()
+    layout = window._layout
+    detail = _detail(window)
+    lists = {
+        0: layout._calls_tab.all_calls_view._list,
+        1: layout._voicemail_view._list,
+        2: layout._phonebook_tab.contact_list,
+    }
+
+    for section, entries in lists.items():
+        layout.show_section(section)
+        entries.setCurrentRow(0)
+        assert detail.person_key is not None or detail.editing_contact
+
+        layout.show_section(3 if section != 3 else 0)
+        layout.show_section(section)
+
+        assert entries.currentItem() is None
+        assert not entries.selectedItems()
+        entries.setCurrentRow(0)
+        assert detail.person_key is not None or detail.editing_contact

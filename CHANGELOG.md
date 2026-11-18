@@ -76,6 +76,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In "Drei Spalten", switching to another section and back left the previously selected list row
+  highlighted while the detail pane was empty; clicking it again did nothing, so a lone voicemail
+  could not be played again until restart. Switching sections now clears the list selection too.
 - "Drei Spalten" now starts with list and detail pane at the mockup's 1.25 : 1 ratio, so the
   detail pane's "Verlauf mit …" list is no longer cut off on the right.
 - "System" appearance now follows the desktop's dark/light preference even when Qt cannot see
