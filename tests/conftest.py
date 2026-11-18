@@ -1,11 +1,40 @@
 import os
 import sqlite3
+import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 
 from fritz_callhistory.db.schema import migrate
+
+
+def close_main_windows() -> None:
+    """Schliesst alle noch lebenden MainWindows, bevor ihre DB-Verbindung geschlossen wird.
+
+    Tests, die ein Fenster ohne qtbot.addWidget bauen, würden es sonst samt ausstehendem
+    Start-Sync in spätere Tests tragen (dort reload() auf geschlossener Verbindung)."""
+    from PySide6.QtWidgets import QApplication
+
+    from fritz_callhistory.gui.main_window import MainWindow
+
+    if QApplication.instance() is None:
+        return
+    for widget in QApplication.topLevelWidgets():
+        if isinstance(widget, MainWindow):
+            # begin_quit verwirft ausstehende Callbacks; der Sync-Thread läuft nur aus.
+            widget.background_tasks.begin_quit()
+            widget.close()
+    for _ in range(200):
+        QApplication.processEvents()
+        if all(
+            w.background_tasks.is_idle()
+            for w in QApplication.topLevelWidgets()
+            if isinstance(w, MainWindow)
+        ):
+            break
+        time.sleep(0.005)
+    QApplication.processEvents()
 
 
 @pytest.fixture
@@ -15,6 +44,7 @@ def connection():
     conn.execute("PRAGMA foreign_keys = ON")
     migrate(conn)
     yield conn
+    close_main_windows()
     conn.close()
 
 
