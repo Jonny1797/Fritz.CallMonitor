@@ -42,7 +42,7 @@ from fritz_callhistory.gui.contact_editor import ContactEditor
 from fritz_callhistory.gui.live_calls import LiveCall, LiveCallState
 from fritz_callhistory.gui.models import port_device_display
 from fritz_callhistory.gui.person_header import PersonHeader
-from fritz_callhistory.gui.person_list import format_duration, format_when, kind_label, kind_of
+from fritz_callhistory.gui.format import duration_text, format_when, kind_label, kind_of
 from fritz_callhistory.gui.thread_items import icon_label, mono_html
 from fritz_callhistory.gui.voicemail_panel import VoicemailPanel
 from fritz_callhistory.gui.widgets import StatusLabel, section_title
@@ -68,11 +68,6 @@ def _when(value: str) -> str:
         return datetime.fromisoformat(value).strftime("%d.%m.%Y %H:%M")
     except ValueError:
         return value
-
-
-def _duration_text(call_type: int | None, seconds: int | None) -> str:
-    """Dauer nur bei angenommenen, ausgehenden Anrufen und Nachrichten; sonst "—"."""
-    return format_duration(seconds if kind_of(call_type) in ("in", "out", "vm") else None)
 
 
 class CallPanel(QFrame):
@@ -123,7 +118,7 @@ class CallPanel(QFrame):
         self._icon_slot.insertWidget(0, self._icon)
         summary = f"<b>{escape(label)}</b> · {escape(_when(call.call_date))}"
         if not isinstance(call, LiveCall):
-            summary += f" · Dauer {mono_html(_duration_text(call.call_type, duration))}"
+            summary += f" · Dauer {mono_html(duration_text(call.call_type, duration))}"
         self.summary_label.setText(summary)
         device = port_device_display(call.device, None)
         parts = [escape(device)] if device != "-" else []
@@ -149,7 +144,7 @@ class HistoryRow(QWidget):
         self.setProperty("last", last)
         self.type_label = QLabel(kind_label(entry.call_type))
         self.when_label = QLabel(
-            f"{format_when(entry.date)} · {_duration_text(entry.call_type, entry.duration_seconds)}"
+            f"{format_when(entry.date)} · {duration_text(entry.call_type, entry.duration_seconds)}"
         )
         self.when_label.setFont(theme.mono_font(12))
         if entry.unseen:

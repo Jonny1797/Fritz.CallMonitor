@@ -1,5 +1,6 @@
 from fritz_callhistory.db.repository import CallRepository, ContactRepository
 from fritz_callhistory.gui.calls_tab import CallsTab
+from tests.conftest import has_window_focus
 
 
 def _insert_call(
@@ -88,17 +89,14 @@ def test_focus_search_uses_the_one_filter_bar_in_both_modes(qtbot, connection):
     tab = CallsTab(connection)
     qtbot.addWidget(tab)
     tab.show()
-    qtbot.waitExposed(tab)
-    tab.activateWindow()
-    tab.raise_()
 
     tab.focus_search()
-    qtbot.waitUntil(tab.all_calls_view.filter_bar.search_edit.hasFocus, timeout=2000)
+    assert has_window_focus(tab.all_calls_view.filter_bar.search_edit)
 
     tab._set_grouped(True)
     tab.all_calls_view.filter_bar.search_edit.clearFocus()
     tab.focus_search()
-    qtbot.waitUntil(tab.all_calls_view.filter_bar.search_edit.hasFocus, timeout=2000)
+    assert has_window_focus(tab.all_calls_view.filter_bar.search_edit)
 
 
 def test_dial_selected_delegates_to_currently_visible_page(qtbot, connection):

@@ -105,9 +105,15 @@ class ContactForm(QWidget):
         self, number_raw: str = "", number_type: str = "home", is_default: bool = False
     ) -> None:
         container = QWidget()
-        row = QHBoxLayout(container)
-        row.setContentsMargins(0, 0, 0, 0)
+        # Zwei Zeilen: Die Nummer bekommt in der schmalen rechten Spalte (~295 px) die volle
+        # Breite; Typ und Standard-Auswahl stehen darunter.
+        rows = QVBoxLayout(container)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(4)
+        row = QHBoxLayout()
         row.setSpacing(6)
+        detail_row = QHBoxLayout()
+        detail_row.setSpacing(6)
         number_edit = QLineEdit(number_raw)
         number_edit.setFont(theme.mono_font(13))
         number_edit.setPlaceholderText("Rufnummer")
@@ -131,9 +137,12 @@ class ContactForm(QWidget):
         remove_button.setIcon(theme.icon("x", "muted", 14))
         remove_button.clicked.connect(partial(self._remove_number_row, container))
         row.addWidget(number_edit, 1)
-        row.addWidget(type_combo)
-        row.addWidget(default_radio)
         row.addWidget(remove_button)
+        detail_row.addWidget(type_combo)
+        detail_row.addWidget(default_radio)
+        detail_row.addStretch()
+        rows.addLayout(row)
+        rows.addLayout(detail_row)
         self._numbers_layout.addWidget(container)
         self.number_rows.append((container, number_edit, type_combo, default_radio))
         self._update_default_radio_visibility()

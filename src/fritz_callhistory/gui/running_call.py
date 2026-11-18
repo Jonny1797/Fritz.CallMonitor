@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLay
 from fritz_callhistory.gui.live_calls import LiveCallState
 from fritz_callhistory.sync.caller_directory import CallerDirectory, CallerIdentity
 from fritz_callhistory.sync.history import person_key_of
+from fritz_callhistory.gui.format import format_duration
 from fritz_callhistory.sync.normalize import format_number_display
 
 _STATE_TEXT = {LiveCallState.RINGING: "Klingelt", LiveCallState.CONNECTED: "Verbunden"}
@@ -27,11 +28,6 @@ class _Running:
     number: str
     started: datetime
     state: LiveCallState = LiveCallState.RINGING
-
-
-def format_duration(seconds: int) -> str:
-    minutes, secs = divmod(max(seconds, 0), 60)
-    return f"{minutes}:{secs:02d}"
 
 
 class RunningCallDisplay(QFrame):

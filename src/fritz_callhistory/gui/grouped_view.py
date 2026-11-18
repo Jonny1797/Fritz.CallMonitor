@@ -29,8 +29,8 @@ from PySide6.QtWidgets import (
 )
 
 from fritz_callhistory.gui import theme
-from fritz_callhistory.gui.format import entry_count_text
-from fritz_callhistory.gui.person_list import ROW_ROLE, format_when, initials, kind_of
+from fritz_callhistory.gui.format import entry_count_text, format_when, initials, kind_of
+from fritz_callhistory.gui.person_list import ROW_ROLE
 from fritz_callhistory.gui.widgets import badge_width, paint_badge
 from fritz_callhistory.sync.history import (
     HistoryFilter,

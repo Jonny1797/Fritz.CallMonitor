@@ -20,16 +20,17 @@ from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 from fritz_callhistory.db.repository import CallWithContact
 from fritz_callhistory.fritz.call_types import CallType
 from fritz_callhistory.gui import theme
-from fritz_callhistory.gui.format import number_type_label
-from fritz_callhistory.gui.live_calls import LiveCall, LiveCallState
-from fritz_callhistory.gui.models import all_calls_name
-from fritz_callhistory.gui.person_list import (
-    ROW_ROLE,
+from fritz_callhistory.gui.format import (
+    NOT_IN_PHONEBOOK,
     format_duration,
     format_when,
     kind_label,
     kind_of,
+    number_type_label,
 )
+from fritz_callhistory.gui.live_calls import LiveCall, LiveCallState
+from fritz_callhistory.gui.models import all_calls_name
+from fritz_callhistory.gui.person_list import ROW_ROLE
 from fritz_callhistory.sync.normalize import format_number_display
 
 __all__ = [
@@ -54,7 +55,6 @@ _GAP = 10
 _DURATION_WIDTH = 52
 
 _KIND_TOKENS = {"in": "in", "out": "out", "missed": "missed", "rejected": "rej", "vm": "vm"}
-_NOT_IN_PHONEBOOK = "nicht im Telefonbuch"
 _LIVE_LABELS = {LiveCallState.RINGING: "Klingelt …", LiveCallState.CONNECTED: "Verbunden …"}
 
 
@@ -83,7 +83,7 @@ def _sub_for(
     """(Nummer zeigen?, Text hinter der Nummer)."""
     if in_phonebook:
         return True, number_type_label(number_type)
-    return False, label if anonymous else f"{label} · {_NOT_IN_PHONEBOOK}"
+    return False, label if anonymous else f"{label} · {NOT_IN_PHONEBOOK}"
 
 
 def call_row(

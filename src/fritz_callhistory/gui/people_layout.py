@@ -33,14 +33,8 @@ from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
 from fritz_callhistory.gui.main_layout import MainLayout
 from fritz_callhistory.gui.window_chrome import ChromeBar
 from fritz_callhistory.gui.models import install_debounced_search
-from fritz_callhistory.gui.person_list import (
-    ROW_ROLE,
-    PersonRow,
-    PersonRowDelegate,
-    detail_text,
-    format_when,
-    kind_of,
-)
+from fritz_callhistory.gui.format import detail_text, format_when, kind_of
+from fritz_callhistory.gui.person_list import ROW_ROLE, PersonRow, PersonRowDelegate
 from fritz_callhistory.gui.person_thread import PersonThread
 from fritz_callhistory.gui.running_call import RunningCallDisplay
 from fritz_callhistory.gui.widgets import (

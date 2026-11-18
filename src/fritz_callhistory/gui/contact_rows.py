@@ -12,7 +12,8 @@ from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 from fritz_callhistory.db.repository import LocalPhonebookContact
 from fritz_callhistory.gui import theme
 from fritz_callhistory.gui.models import default_or_first_number
-from fritz_callhistory.gui.person_list import ROW_ROLE, initials
+from fritz_callhistory.gui.format import initials
+from fritz_callhistory.gui.person_list import ROW_ROLE
 from fritz_callhistory.sync.normalize import format_number_display
 
 ITEM_ROLE = Qt.ItemDataRole.UserRole + 2

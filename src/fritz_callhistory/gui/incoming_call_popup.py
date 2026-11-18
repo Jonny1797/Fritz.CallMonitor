@@ -19,7 +19,7 @@ _WIDTH = 340
 
 
 class IncomingCallPopup(QWidget):
-    open_contact_requested = Signal(int)  # contact_id
+    open_contact_requested = Signal(str)  # Personenschlüssel (siehe sync.history.person_key_of)
 
     def __init__(
         self,
@@ -27,7 +27,7 @@ class IncomingCallPopup(QWidget):
         title: str,
         subtitle: str,
         notes: str | None,
-        contact_id: int | None,
+        person_key: str | None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent, Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint)
@@ -81,11 +81,11 @@ class IncomingCallPopup(QWidget):
 
         button_row = QHBoxLayout()
         button_row.addStretch()
-        if contact_id is not None:
+        if person_key is not None:
             show_contact_button = QPushButton("Kontakt anzeigen")
             show_contact_button.setProperty("variant", "primary")
             show_contact_button.clicked.connect(
-                lambda: self._on_open_contact_clicked(contact_id)
+                lambda: self._on_open_contact_clicked(person_key)
             )
             button_row.addWidget(show_contact_button)
         close_button = QPushButton("Schließen")
@@ -97,6 +97,6 @@ class IncomingCallPopup(QWidget):
     def _apply_icon(self) -> None:
         self._icon_label.setPixmap(theme.icon_pixmap("phone", "live", _ICON_SIZE))
 
-    def _on_open_contact_clicked(self, contact_id: int) -> None:
-        self.open_contact_requested.emit(contact_id)
+    def _on_open_contact_clicked(self, person_key: str) -> None:
+        self.open_contact_requested.emit(person_key)
         self.close()

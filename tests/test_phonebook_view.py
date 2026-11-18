@@ -7,6 +7,7 @@ from fritz_callhistory.gui.main_window import MainWindow
 from fritz_callhistory.fritz.exceptions import FritzBoxError
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.gui.phonebook_view import PhonebookTab
+from tests.conftest import has_window_focus
 from tests.fakes import FakeGateway
 
 
@@ -48,16 +49,10 @@ def test_focus_search_focuses_search_edit(qtbot, connection):
     tab = _make_tab(connection)
     qtbot.addWidget(tab)
     tab.show()
-    qtbot.waitExposed(tab)
-    tab.activateWindow()
-    tab.raise_()
 
     tab.focus_search()
 
-    # Fenster-Aktivierung läuft auf der offscreen-QPA-Plattform asynchron -
-    # waitUntil() statt einer festen Wartezeit, da die Latenz unter Last
-    # (z.B. voller Testsuite) schwankt.
-    qtbot.waitUntil(tab._search_edit.hasFocus, timeout=2000)
+    assert has_window_focus(tab._search_edit)
 
 
 def test_dial_selected_emits_call_requested_for_single_number_contact(qtbot, connection):

@@ -93,6 +93,25 @@ def test_voicemail_bubble_shows_player_and_delete(qtbot, connection):
     assert bubble.play_button.objectName() == "playButton"
 
 
+def test_play_starts_playback_and_second_click_pauses_without_refetch(qtbot, connection):
+    _store_voicemail(connection, "+49301234567", "2026-06-01T10:00:00")
+    window, gateway = _people_window(qtbot, connection)
+    window._layout.show_person("n+49301234567")
+    thread = _thread(window)
+    [bubble] = thread.findChildren(QFrame, "voicemailBubble")
+
+    bubble.play_button.click()
+    qtbot.waitUntil(lambda: thread._voicemail_player.is_playing(), timeout=2000)
+    assert gateway.count("voicemail_audio") == 1
+    qtbot.waitUntil(lambda: not window.background_tasks.is_running("voicemail-audio"))
+
+    [bubble] = thread._bubbles.values()  # nach dem Nachladen neu gebaut
+    bubble.play_button.click()
+
+    assert not thread._voicemail_player.is_playing()
+    assert gateway.count("voicemail_audio") == 1
+
+
 def test_strip_counts_entries_and_switches_when_filtered(qtbot, connection):
     _store_call(connection, "+491", "2026-11-05T10:00:00")
     _store_call(connection, "+491", "2026-11-10T10:00:00")
