@@ -28,6 +28,8 @@ from PySide6.QtGui import (
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication, QDialogButtonBox, QWidget
 
+from fritz_callhistory.gui import desktop_scheme
+
 FONT_SANS = "IBM Plex Sans"
 FONT_MONO = "IBM Plex Mono"
 
@@ -134,15 +136,20 @@ def icon(name: str, token: str = "fg", size: int = 16) -> QIcon:
     return QIcon(icon_pixmap(name, token, size))
 
 
-def _check_image() -> str:
-    """Pfad einer PNG mit weissem Haken für QCheckBox::indicator:checked (QSS braucht eine Datei)."""
+def _icon_file(name: str, token: str, size: int) -> str:
+    """Pfad einer PNG des Icons in der Token-Farbe (QSS braucht für image: eine Datei)."""
     folder = Path(tempfile.gettempdir()) / "fritz_callhistory_theme"
     folder.mkdir(exist_ok=True)
-    hex_color = color("accent-fg").name()
-    path = folder / f"check_{hex_color.lstrip('#')}.png"
+    hex_color = color(token).name()
+    path = folder / f"{name}_{hex_color.lstrip('#')}_{size}.png"
     if not path.exists():
-        _icon_pixmap("check", hex_color, 14, 2.0).save(str(path))
+        _icon_pixmap(name, hex_color, size, 2.0).save(str(path))
     return path.as_posix()
+
+
+def _check_image() -> str:
+    """Weisser Haken für QCheckBox::indicator:checked."""
+    return _icon_file("check", "accent-fg", 14)
 
 
 def style_button_box(box: QDialogButtonBox) -> None:
@@ -263,7 +270,10 @@ QLineEdit, QDateEdit, QComboBox, QSpinBox, QPlainTextEdit, QTextEdit {{
 QLineEdit:focus, QDateEdit:focus, QComboBox:focus, QSpinBox:focus {{
     border-color: {t["accent"]};
 }}
-QDateEdit::drop-down {{ border: 0; width: 26px; }}
+QDateEdit::drop-down {{ border: 0; width: 28px; }}
+QDateEdit::down-arrow {{
+    image: url({_icon_file("calendar", "muted", 16)}); width: 16px; height: 16px;
+}}
 
 QScrollArea {{ border: 0; background: transparent; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
@@ -444,7 +454,7 @@ def apply_theme(app: QApplication, dark: bool | None = None) -> None:
     Ohne Angabe folgt hell/dunkel der Systemeinstellung."""
     global _tokens, _fonts_loaded
     if dark is None:
-        dark = app.styleHints().colorScheme() == Qt.ColorScheme.Dark
+        dark = desktop_scheme.prefers_dark(app)
     _tokens = dict(_DARK if dark else _LIGHT)
     _icon_pixmap.cache_clear()
     if not _fonts_loaded:
@@ -472,4 +482,4 @@ def resolve_dark(appearance: str, app: QApplication) -> bool:
         return True
     if appearance == "light":
         return False
-    return app.styleHints().colorScheme() == Qt.ColorScheme.Dark
+    return desktop_scheme.prefers_dark(app)

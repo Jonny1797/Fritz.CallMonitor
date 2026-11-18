@@ -7,7 +7,7 @@ from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import QApplication
 
 from fritz_callhistory.config import Config
-from fritz_callhistory.gui import theme
+from fritz_callhistory.gui import desktop_scheme, theme
 from tests.test_main_window import _make_window
 
 
@@ -100,3 +100,62 @@ def test_resolve_dark():
     app = QApplication.instance()
     assert theme.resolve_dark("dark", app) is True
     assert theme.resolve_dark("light", app) is False
+
+
+def test_system_uses_portal_when_qt_does_not_know_the_scheme(mocker):
+    """Unter qt6ct o. ä. meldet Qt "Unknown"; dann zählt die Portal-Einstellung."""
+    app = QApplication.instance()
+    mocker.patch.object(app.styleHints(), "colorScheme", return_value=Qt.ColorScheme.Unknown)
+    mocker.patch("fritz_callhistory.gui.desktop_scheme.portal_prefers_dark", return_value=True)
+
+    assert theme.resolve_dark("system", app) is True
+
+
+def test_qt_scheme_wins_over_portal(mocker):
+    mocker.patch("fritz_callhistory.gui.desktop_scheme.portal_prefers_dark", return_value=True)
+
+    assert desktop_scheme.scheme_is_dark(Qt.ColorScheme.Light) is False
+    assert desktop_scheme.scheme_is_dark(Qt.ColorScheme.Unknown) is True
+
+
+def test_portal_value_mapping():
+    assert desktop_scheme._dark_from_portal_value(1) is True
+    assert desktop_scheme._dark_from_portal_value(2) is False
+    assert desktop_scheme._dark_from_portal_value(0) is None
+
+
+def test_qt_unknown_scheme_change_asks_portal(qtbot, connection, mocker):
+    window = _make_window(connection, config=Config(appearance="system"))
+    qtbot.addWidget(window)
+    mocker.patch("fritz_callhistory.gui.desktop_scheme.portal_prefers_dark", return_value=True)
+
+    QApplication.instance().styleHints().colorSchemeChanged.emit(Qt.ColorScheme.Unknown)
+
+    assert theme.is_dark()
+
+
+def test_system_follows_portal_change(qtbot, connection, mocker):
+    window = _make_window(connection, config=Config(appearance="system"))
+    qtbot.addWidget(window)
+    app = QApplication.instance()
+    mocker.patch.object(app.styleHints(), "colorScheme", return_value=Qt.ColorScheme.Unknown)
+    watcher = window._portal_scheme
+
+    watcher.handle_setting("org.freedesktop.appearance", "color-scheme", 1)
+    assert theme.is_dark()
+    watcher.handle_setting("org.freedesktop.other", "color-scheme", 2)
+    assert theme.is_dark()
+    watcher.handle_setting("org.freedesktop.appearance", "color-scheme", 2)
+    assert not theme.is_dark()
+
+
+def test_fixed_appearance_ignores_portal_change(qtbot, connection, mocker):
+    window = _make_window(connection, config=Config(appearance="light"))
+    qtbot.addWidget(window)
+    mocker.patch.object(
+        QApplication.instance().styleHints(), "colorScheme", return_value=Qt.ColorScheme.Unknown
+    )
+
+    window._portal_scheme.handle_setting("org.freedesktop.appearance", "color-scheme", 1)
+
+    assert not theme.is_dark()

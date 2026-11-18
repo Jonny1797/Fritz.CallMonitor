@@ -62,6 +62,13 @@ def _no_real_call_monitor(mocker):
     mocker.patch("fritz_callhistory.gui.main_window.CallMonitorThread")
 
 
+@pytest.fixture(autouse=True)
+def _no_desktop_portal(mocker):
+    """Kein echter D-Bus in Tests: die Farbwahl des Entwickler-Desktops darf nicht
+    durchschlagen (Tests können erneut patchen)."""
+    mocker.patch("fritz_callhistory.gui.desktop_scheme._session_bus", return_value=None)
+
+
 def has_window_focus(widget) -> bool:
     """True, wenn *widget* in seinem Fenster das Fokus-Widget ist.
 

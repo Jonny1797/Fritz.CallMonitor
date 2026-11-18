@@ -76,6 +76,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- "System" appearance now follows the desktop's dark/light preference even when Qt cannot see
+  it (e.g. with the qt6ct platform theme on Hyprland/Sway): the app then reads and watches the
+  XDG desktop portal's `color-scheme` setting.
+- Filter bar of "Anrufliste" and "Anrufbeantworter": search, date fields, separator, call type
+  switch and checkboxes are now vertically centred on one line instead of stepping upwards, the
+  bar's inner padding is applied, and the date fields are as tall as the search field.
+- Date filter fields show a calendar icon on their picker button. Typing, arrow keys or the
+  mouse wheel in an empty date field now start from today instead of 01.01.2000, and typing
+  "15.03.2025" with dots works.
+
 - The incoming-call popup's "Kontakt anzeigen" now opens the right person; it used the caller
   table id instead of the phonebook contact (or the number for callers without a contact).
 - Pausing and resuming a voicemail no longer fetches the audio from the Fritz!Box again; the

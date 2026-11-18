@@ -37,7 +37,7 @@ from fritz_callhistory.app_update import (
     UpToDate,
 )
 from fritz_callhistory.errors import AppError
-from fritz_callhistory.gui import theme, update_dialogs
+from fritz_callhistory.gui import desktop_scheme, theme, update_dialogs
 from fritz_callhistory.gui.about_dialog import show_about_dialog
 from fritz_callhistory.gui.background_tasks import BackgroundTasks, CancelHandle
 from fritz_callhistory.gui.classic_layout import ClassicLayout
@@ -144,6 +144,9 @@ class MainWindow(QMainWindow):
         self._update_appearance_action()
         theme.signals.changed.connect(self._update_appearance_action)
         QApplication.styleHints().colorSchemeChanged.connect(self._on_color_scheme_changed)
+        # Wo Qt die Farbwahl des Desktops nicht kennt (z. B. qt6ct), meldet sie das Portal.
+        self._portal_scheme = desktop_scheme.PortalSchemeWatcher(self)
+        self._portal_scheme.changed.connect(self._on_portal_scheme_changed)
         self._menu_actions = [
             self._toggle_appearance_action,
             self._settings_action,
@@ -459,7 +462,16 @@ class MainWindow(QMainWindow):
     def _on_color_scheme_changed(self, scheme: Qt.ColorScheme) -> None:
         """Der Desktop wechselt hell/dunkel: nur bei "System" mitziehen."""
         if self._config.appearance == "system":
-            theme.apply_theme(QApplication.instance(), dark=scheme == Qt.ColorScheme.Dark)
+            theme.apply_theme(QApplication.instance(), dark=desktop_scheme.scheme_is_dark(scheme))
+
+    def _on_portal_scheme_changed(self, dark: bool) -> None:
+        """Wechsel laut Portal: zählt nur, solange Qt selbst kein Farbschema kennt."""
+        app = QApplication.instance()
+        if (
+            self._config.appearance == "system"
+            and app.styleHints().colorScheme() == Qt.ColorScheme.Unknown
+        ):
+            theme.apply_theme(app, dark=dark)
 
     def _update_appearance_action(self) -> None:
         self._toggle_appearance_action.setText(
