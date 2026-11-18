@@ -589,6 +589,39 @@ def test_on_ring_popup_shows_telefonbuch_contact_notes(qtbot, connection, mocker
     assert "Ruft wegen der Heizung an" in texts
 
 
+def test_popup_show_contact_opens_the_phonebook_person(qtbot, connection, mocker):
+    # Die Tabelle contacts (Anrufer) und das Telefonbuch zählen ihre ids getrennt.
+    _store_call(connection, "+49999000111", "2026-11-01T10:00:00")
+    _store_call(connection, "+49999000222", "2026-11-02T10:00:00")
+    _store_call(connection, "+49301234567", "2026-11-03T10:00:00")
+    phonebook_id = LocalPhonebookRepository(connection).create(
+        display_name="Max Mustermann",
+        notes="",
+        numbers=[("030 1234567", "+49301234567", "home", False)],
+    )
+    CallerDirectory.for_connection(connection).refresh_names()
+    window, _gateway = _people_window(qtbot, connection)
+    mocker.patch.object(window._tray_icon, "showMessage")
+    window._on_ring("0", "030 1234567", "069987654")
+
+    popup = window._incoming_call_popups["0"]
+    next(b for b in popup.findChildren(QPushButton) if b.text() == "Kontakt anzeigen").click()
+
+    assert window._layout._thread.person_key == f"c{phonebook_id}"
+
+
+def test_popup_show_contact_opens_unknown_number_by_number(qtbot, connection, mocker):
+    _store_call(connection, "+49301234567", "2026-11-03T10:00:00")
+    window, _gateway = _people_window(qtbot, connection)
+    mocker.patch.object(window._tray_icon, "showMessage")
+    window._on_ring("0", "030 1234567", "069987654")
+
+    popup = window._incoming_call_popups["0"]
+    next(b for b in popup.findChildren(QPushButton) if b.text() == "Kontakt anzeigen").click()
+
+    assert window._layout._thread.person_key == "n+49301234567"
+
+
 def test_on_ring_shows_number_for_unknown_contact(qtbot, connection, mocker):
     window = _make_window(connection)
     qtbot.addWidget(window)
@@ -696,7 +729,7 @@ def test_open_contact_requested_navigates_to_contact(qtbot, connection, mocker):
     popup = window._incoming_call_popups["0"]
     window._layout._nav.setCurrentRow(2)
 
-    popup.open_contact_requested.emit(contact_id)
+    next(b for b in popup.findChildren(QPushButton) if b.text() == "Kontakt anzeigen").click()
 
     assert window._layout._nav.currentRow() == 0
     assert window._layout._calls_tab.grouped_view.selected_key() == f"c{contact_id}"

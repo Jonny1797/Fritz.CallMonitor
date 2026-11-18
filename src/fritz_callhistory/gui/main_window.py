@@ -54,6 +54,7 @@ from fritz_callhistory.gui.window_chrome import CONNECTION_ERROR, CONNECTION_OK,
 from fritz_callhistory.sync import backup
 from fritz_callhistory.sync.box_gateway import BoxGateway
 from fritz_callhistory.sync.caller_directory import CallerDirectory
+from fritz_callhistory.sync.history import person_key_of
 from fritz_callhistory.sync.normalize import format_number_display
 from fritz_callhistory.version import APP_NAME
 
@@ -281,7 +282,9 @@ class MainWindow(QMainWindow):
 
     def _on_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
         identity = self._caller_directory.identify(caller_number)
-        contact_id = identity.caller_id
+        # Nur bekannte Anrufer (mit Verlauf) bekommen "Kontakt anzeigen"; geöffnet wird
+        # über den Personenschlüssel (Telefonbuch-Kontakt oder Nummer), nicht die Anrufer-id.
+        person_key = person_key_of(identity) if identity.caller_id is not None else None
         notes = identity.notes
         if identity.is_anonymous:
             message = "Unbekannte / unterdrückte Nummer"
@@ -296,7 +299,7 @@ class MainWindow(QMainWindow):
                 message,
                 "" if identity.is_anonymous else format_number_display(identity.number),
                 notes,
-                contact_id,
+                person_key,
             )
 
     def _show_incoming_call_window(
@@ -305,12 +308,10 @@ class MainWindow(QMainWindow):
         title: str,
         subtitle: str,
         notes: str | None,
-        contact_id: int | None,
+        person_key: str | None,
     ) -> None:
-        popup = IncomingCallPopup(connection_id, title, subtitle, notes, contact_id, parent=None)
-        popup.open_contact_requested.connect(
-            lambda contact_id: self._layout.show_person(f"c{contact_id}")
-        )
+        popup = IncomingCallPopup(connection_id, title, subtitle, notes, person_key, parent=None)
+        popup.open_contact_requested.connect(self._layout.show_person)
         popup.destroyed.connect(lambda: self._incoming_call_popups.pop(connection_id, None))
         stack_index = len(self._incoming_call_popups)
         self._incoming_call_popups[connection_id] = popup
