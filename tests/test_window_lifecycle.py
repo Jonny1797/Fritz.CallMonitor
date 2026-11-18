@@ -35,3 +35,15 @@ def test_forgotten_window_is_closed_before_its_connection(qtbot):
     qtbot.wait(150)  # Ereignisschleife drehen: der Start-Sync darf nichts mehr auslösen
 
     assert not window.isVisible()
+
+
+def test_pending_search_debounce_does_not_fire_after_teardown(qtbot):
+    conn = _fresh_connection()
+    window = _bare_people_window(conn)
+    window._layout.search_edit.setText("abc")  # startet den 250-ms-Timer
+
+    close_main_windows()
+    conn.close()
+    qtbot.wait(400)
+
+    assert not window.isVisible()

@@ -13,13 +13,20 @@ def close_main_windows() -> None:
     """Schliesst alle noch lebenden MainWindows, bevor ihre DB-Verbindung geschlossen wird.
 
     Tests, die ein Fenster ohne qtbot.addWidget bauen, würden es sonst samt ausstehendem
-    Start-Sync in spätere Tests tragen (dort reload() auf geschlossener Verbindung)."""
+    Start-Sync in spätere Tests tragen (dort reload() auf geschlossener Verbindung); dasselbe
+    gilt für Timer noch lebender Widgets."""
+    from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
 
     from fritz_callhistory.gui.main_window import MainWindow
 
     if QApplication.instance() is None:
         return
+    # Ausstehende Entprellungs-Timer (Suche: 250 ms) überleben sonst den Test und feuern
+    # in einem späteren auf der dann geschlossenen Verbindung.
+    for widget in QApplication.allWidgets():
+        for timer in widget.findChildren(QTimer):
+            timer.stop()
     for widget in QApplication.topLevelWidgets():
         if isinstance(widget, MainWindow):
             # begin_quit verwirft ausstehende Callbacks; der Sync-Thread läuft nur aus.
