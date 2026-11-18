@@ -74,6 +74,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   voicemails with a round play button, progress track and "Löschen". Unseen entries get an accent
   ring. Behaviour is unchanged.
 
+### Fixed
+
+- The incoming-call popup's "Kontakt anzeigen" now opens the right person; it used the caller
+  table id instead of the phonebook contact (or the number for callers without a contact).
+- Pausing and resuming a voicemail no longer fetches the audio from the Fritz!Box again; the
+  second click on the play button toggles playback.
+- In the narrow detail pane of "Drei Spalten", the number field of the contact form now
+  gets the full row width; type and default choice sit on a second line.
+
 ### Added
 
 - New setting "Darstellung" (System, Hell, Dunkel) in Einstellungen, plus a quick light/dark
