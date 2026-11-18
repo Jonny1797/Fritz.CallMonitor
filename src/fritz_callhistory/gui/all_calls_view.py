@@ -151,6 +151,9 @@ class AllCallsView(QWidget):
 
     def reload(self) -> None:
         """Lädt die Liste unter Beibehaltung des aktuellen Filters neu (z.B. nach einem Sync)."""
+        # Frisch lesen: nach einem Wiederherstellen gilt der Zeitpunkt der Sicherung, und
+        # "Personen" kann ihn zwischendurch verschoben haben.
+        self._last_seen_at = self._load_or_init_last_seen_at()
         self._reload()
 
     def refresh_seen(self) -> None:

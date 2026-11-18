@@ -204,6 +204,7 @@ class PeopleLayout(MainLayout):
         self._thread.reset_filter_requested.connect(self.reset_filters)
         self._thread.contact_changed.connect(self._on_contact_changed)
         self._thread.person_seen.connect(lambda: self._refresh_sidebar())
+        self._thread.messages_marked_read.connect(lambda: self._refresh_sidebar())
         self._right = QStackedWidget()
         self._right.addWidget(self._placeholder)
         self._right.addWidget(self._thread)

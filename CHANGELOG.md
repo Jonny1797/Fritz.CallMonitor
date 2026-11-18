@@ -76,6 +76,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Restoring a backup is now refused while any background task is running, not only a sync or
+  backup. Before, a voicemail action, marking messages as read or a Box phonebook import that was
+  still running could write into the freshly restored data.
+- After restoring a backup, "Drei Spalten" uses the backup's "gesehen" time right away instead of
+  only after a restart or layout switch.
+- Opening a second person while the first one's new voicemails are still being marked as read on
+  the Fritz!Box now marks the second person's messages too; before, they were silently skipped.
+- Playing a voicemail in "Personen" now clears its "neu" count in the sidebar right away.
 - In "Drei Spalten", switching to another section and back left the previously selected list row
   highlighted while the detail pane was empty; clicking it again did nothing, so a lone voicemail
   could not be played again until restart. Switching sections now clears the list selection too.

@@ -6,6 +6,7 @@ nie. Die Oberfläche (Blase bzw. Panel) hängt sich nur an die Signale."""
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Callable
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QObject, Signal
@@ -14,11 +15,51 @@ from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from fritz_callhistory.db.repository import VoicemailMessageRecord, VoicemailRepository
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.sync.box_gateway import BoxGateway
+from fritz_callhistory.sync.history import entries, mark_person_seen
 
 AUDIO_KEY = "voicemail-audio"
+MARK_READ_KEY_PREFIX = "voicemail-mark-read:"
 
 # Als Fabrik, damit Tests einen Ersatz ohne echtes FFmpeg-Backend einsetzen können.
 make_media_player = QMediaPlayer
+
+
+def mark_person_opened(
+    connection: sqlite3.Connection,
+    person_key: str,
+    background_tasks: BackgroundTasks,
+    gateway: BoxGateway,
+    context: QObject,
+    on_marked_read: Callable[[], None],
+    on_error: Callable[[str], None],
+) -> None:
+    """Öffnen einer Person: "gesehen bis" jetzt; ihre neuen Nachrichten auch auf der Box gelesen.
+
+    Eigener Schlüssel je Person: öffnet man eine zweite Person, solange die erste noch
+    markiert wird, werden deren Nachrichten trotzdem markiert. *on_marked_read* läuft nach
+    dem lokalen Nachziehen (Zähler aktualisieren), *on_error* bekommt den Meldungstext."""
+    mark_person_seen(connection, person_key)
+    new_messages = [
+        e.voicemail
+        for e in entries(connection, person_key)
+        if e.voicemail is not None and e.voicemail.is_new
+    ]
+    if not new_messages or not gateway.has_credentials:
+        return
+    repo = VoicemailRepository(connection)
+
+    def done(_result: object) -> None:
+        for message in new_messages:
+            repo.mark_read_locally(message.id)
+        on_marked_read()
+
+    background_tasks.start(
+        lambda: [gateway.voicemail_mark_read(m) for m in new_messages],
+        context,
+        done,
+        lambda error: on_error(f"Markieren fehlgeschlagen: {error}"),
+        key=MARK_READ_KEY_PREFIX + person_key,
+    )
 
 
 class VoicemailPlayer(QObject):

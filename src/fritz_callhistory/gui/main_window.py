@@ -766,9 +766,13 @@ class MainWindow(QMainWindow):
     def _start_restore(self) -> None:
         if self.background_tasks.is_quitting:
             return
-        if any(self.background_tasks.is_running(key) for key in ("sync", "backup")):
+        # Nicht nur Sync und Sicherung: auch Nachrichten-Aktionen, Markieren als gelesen und
+        # der Box-Import schreiben nach ihrem Ende in die Datenbank - und träfen dann schon
+        # die wiederhergestellten Daten.
+        if not self.background_tasks.is_idle():
             self._show_status(
-                "Wiederherstellen nicht möglich, solange Sync oder Sicherung läuft.", 5000
+                "Wiederherstellen nicht möglich, solange noch eine Hintergrundaufgabe läuft.",
+                5000,
             )
             return
         path_str, _filter = QFileDialog.getOpenFileName(

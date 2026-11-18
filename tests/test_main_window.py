@@ -2260,7 +2260,7 @@ def test_people_opening_person_marks_new_voicemail_read_on_box(qtbot, connection
     window._layout.show_person("n+49301234567")
 
     qtbot.waitUntil(lambda: gateway.count("voicemail_mark_read") == 1)
-    qtbot.waitUntil(lambda: not window.background_tasks.is_running("voicemail-mark-read"))
+    qtbot.waitUntil(lambda: window.background_tasks.is_idle())
     assert gateway.count("voicemail_delete") == 0
     assert "neu)" not in " ".join(_sidebar_labels(window))
 
@@ -2816,3 +2816,102 @@ def test_detail_pane_gets_mockup_share_of_width(qtbot, connection):
     layout.show_section(3)
     layout.show_section(0)
     assert detail_share() >= 0.42
+
+
+# --- Review-Nachträge zu PR #49 ---
+
+
+def test_restore_refused_while_any_background_task_runs(qtbot, tmp_path, mocker):
+    window, _connection = _backup_window(qtbot, tmp_path, "classic")
+    release = threading.Event()
+    # z.B. ein Markieren-als-gelesen, das danach lokal in die Datenbank schreibt
+    window.background_tasks.start(
+        release.wait, window, lambda _r: None, lambda _e: None, key="voicemail-mark-read"
+    )
+    open_dialog = mocker.patch("fritz_callhistory.gui.main_window.QFileDialog.getOpenFileName")
+
+    window._layout._backup_panel.restore_button.click()
+
+    open_dialog.assert_not_called()
+    assert "Wiederherstellen nicht möglich" in window._layout.message()
+    release.set()
+    qtbot.waitUntil(lambda: window.background_tasks.is_idle(), timeout=3000)
+
+
+def test_restore_brings_back_the_global_seen_time_in_classic(qtbot, tmp_path, mocker):
+    from fritz_callhistory.db.connection import connect
+
+    connection = connect(tmp_path / "live.sqlite3")
+    _seen_baseline(connection)
+    _store_call(connection, "+49301234567", "2026-06-02T10:00:00", call_type=2)
+    config = Config(address="", layout="classic")
+    window = MainWindow(connection, config, FakeGateway(config, has_credentials=False))
+    qtbot.addWidget(window)
+    view = window._layout._calls_tab.all_calls_view
+    assert window._layout._calls_tab.new_missed_calls_count == 1
+    backup_file = tmp_path / "sicherung.sqlite"
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QFileDialog.getSaveFileName",
+        return_value=(str(backup_file), ""),
+    )
+    window._layout._backup_panel.backup_button.click()
+    qtbot.waitUntil(lambda: not window.background_tasks.is_running("backup"), timeout=3000)
+    view.filter_bar.mark_seen_button.click()
+    assert window._layout._calls_tab.new_missed_calls_count == 0
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QFileDialog.getOpenFileName",
+        return_value=(str(backup_file), ""),
+    )
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QMessageBox.question",
+        return_value=QMessageBox.StandardButton.Yes,
+    )
+
+    window._layout._backup_panel.restore_button.click()
+
+    # Die Sicherung kannte den Anruf noch als ungesehen.
+    assert window._layout._calls_tab.new_missed_calls_count == 1
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_opening_second_person_during_mark_read_still_marks_theirs(qtbot, connection, layout):
+    _store_voicemail(connection, "+49301234567", "2026-06-02T10:00:00")
+    _store_voicemail(connection, "+49891111111", "2026-06-02T11:00:00")
+    release = threading.Event()
+
+    def mark_read(message):
+        if message.caller_number == "+49301234567":
+            release.wait()
+
+    config = Config(layout=layout)
+    gateway = FakeGateway(config, has_credentials=True, handlers={"voicemail_mark_read": mark_read})
+    window = MainWindow(connection, config, gateway)
+    qtbot.addWidget(window)
+
+    window._layout.show_person("n+49301234567")
+    window._layout.show_person("n+49891111111")
+
+    qtbot.waitUntil(lambda: gateway.count("voicemail_mark_read") == 2, timeout=3000)
+    release.set()
+    qtbot.waitUntil(lambda: window.background_tasks.is_idle(), timeout=3000)
+
+
+def test_playing_voicemail_in_people_thread_clears_sidebar_new_count(qtbot, connection):
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
+    window, gateway = _people_window(qtbot, connection)
+    # Der Start-Sync lädt danach alles neu - das würde den Fehler verdecken.
+    qtbot.waitUntil(lambda: gateway.count("sync") == 1, timeout=3000)
+    qtbot.waitUntil(lambda: window.background_tasks.is_idle(), timeout=3000)
+    window._layout.show_person("n+49301234567")
+    # Kommt erst nach dem Öffnen dazu (z.B. per Sync), ist also noch neu.
+    _store_voicemail(connection, "+49301234567", "2026-06-02T10:00:00")
+    window._layout.reload()
+    assert any("(1 neu)" in text for text in _sidebar_labels(window))
+    thread = window._layout._thread
+    [bubble] = thread._bubbles.values()
+
+    bubble.play_button.click()
+
+    qtbot.waitUntil(lambda: gateway.count("voicemail_audio") == 1, timeout=2000)
+    qtbot.waitUntil(lambda: not window.background_tasks.is_running("voicemail-audio"))
+    assert not any("neu)" in text for text in _sidebar_labels(window))

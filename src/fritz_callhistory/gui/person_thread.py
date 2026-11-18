@@ -31,7 +31,7 @@ from fritz_callhistory.gui.format import (
 )
 from fritz_callhistory.gui.models import port_device_display
 from fritz_callhistory.gui.person_header import PersonHeader
-from fritz_callhistory.gui.voicemail_player import VoicemailPlayer
+from fritz_callhistory.gui.voicemail_player import VoicemailPlayer, mark_person_opened
 from fritz_callhistory.gui.thread_items import (
     CallBubble,
     CallPill,
@@ -45,12 +45,10 @@ from fritz_callhistory.sync.history import (
     HistoryFilter,
     PersonHeader as PersonHeaderData,
     entries,
-    mark_person_seen,
     person_header,
 )
 
 _ACTION_KEY = "voicemail-action"
-_MARK_READ_KEY = "voicemail-mark-read"
 
 
 def _parse(value: str) -> datetime | None:
@@ -65,7 +63,7 @@ class PersonThread(QWidget):
     reset_filter_requested = Signal()
     # Die Person wurde geöffnet und als gesehen markiert (Zähler in den Anordnungen aktualisieren).
     person_seen = Signal()
-    # Neue Nachrichten der Person sind auf der Box (und lokal) als gelesen markiert.
+    # Nachrichten der Person sind (beim Öffnen oder Abspielen) als gelesen markiert.
     messages_marked_read = Signal()
     # Ein Telefonbuch-Kontakt wurde angelegt, geändert oder gelöscht (Namen sind aktualisiert).
     # Der Schlüssel ist die Person, die danach angezeigt wird.
@@ -93,7 +91,7 @@ class PersonThread(QWidget):
         self._voicemail_player.position_changed.connect(self._on_position_changed)
         self._voicemail_player.duration_changed.connect(self._on_duration_changed)
         self._voicemail_player.playing_changed.connect(self._on_playing_changed)
-        self._voicemail_player.loaded.connect(lambda _message: self.reload())
+        self._voicemail_player.loaded.connect(self._on_voicemail_loaded)
         self._voicemail_player.status_changed.connect(lambda text: self.status_label.setText(text))
 
         self.header = PersonHeader()
@@ -167,26 +165,18 @@ class PersonThread(QWidget):
 
     def _mark_person_seen(self, person_key: str) -> None:
         """Öffnen einer Person: "gesehen bis" jetzt; neue Nachrichten auch auf der Box gelesen."""
-        mark_person_seen(self._conn, person_key)
-        new_messages = [
-            e.voicemail
-            for e in entries(self._conn, person_key)
-            if e.voicemail is not None and e.voicemail.is_new
-        ]
-        if new_messages and self._gateway.has_credentials:
-            self._background_tasks.start(
-                lambda: [self._gateway.voicemail_mark_read(m) for m in new_messages],
-                self,
-                lambda _result: self._on_marked_read(new_messages),
-                lambda error: self.status_label.setText(f"Markieren fehlgeschlagen: {error}"),
-                key=_MARK_READ_KEY,
-            )
+        mark_person_opened(
+            self._conn, person_key, self._background_tasks, self._gateway, self,
+            self._on_marked_read, self.status_label.setText,
+        )
         self.person_seen.emit()
 
-    def _on_marked_read(self, messages: list[VoicemailMessageRecord]) -> None:
-        for message in messages:
-            self._voicemail_repo.mark_read_locally(message.id)
-        self.person_seen.emit()
+    def _on_marked_read(self) -> None:
+        self.messages_marked_read.emit()
+
+    def _on_voicemail_loaded(self, _message: VoicemailMessageRecord) -> None:
+        # Abspielen hat die Nachricht gelesen markiert: Verlauf und Zähler nachziehen.
+        self.reload()
         self.messages_marked_read.emit()
 
     def set_filter(self, flt: HistoryFilter) -> None:

@@ -32,7 +32,6 @@ from PySide6.QtWidgets import (
 from fritz_callhistory.db.repository import (
     CallWithContact,
     VoicemailMessageRecord,
-    VoicemailRepository,
 )
 from fritz_callhistory.fritz import call_types
 from fritz_callhistory.gui import theme
@@ -45,6 +44,7 @@ from fritz_callhistory.gui.person_header import PersonHeader
 from fritz_callhistory.gui.format import duration_text, format_when, kind_label, kind_of
 from fritz_callhistory.gui.thread_items import icon_label, mono_html
 from fritz_callhistory.gui.voicemail_panel import VoicemailPanel
+from fritz_callhistory.gui.voicemail_player import mark_person_opened
 from fritz_callhistory.gui.widgets import StatusLabel, section_title
 from fritz_callhistory.sync.box_gateway import BoxGateway
 from fritz_callhistory.sync.caller_directory import CallerDirectory
@@ -52,14 +52,12 @@ from fritz_callhistory.sync.history import (
     HistoryEntry,
     PersonHeader as PersonHeaderData,
     entries,
-    mark_person_seen,
     person_header,
     person_key_of,
 )
 from fritz_callhistory.sync.normalize import format_number_display
 
 EMPTY_TEXT = "Eintrag links auswählen, um Details und den Verlauf der Person zu sehen."
-_MARK_READ_KEY = "voicemail-mark-read"
 _LIVE_LABELS = {LiveCallState.RINGING: "Klingelt …", LiveCallState.CONNECTED: "Verbunden …"}
 
 
@@ -196,7 +194,6 @@ class DetailPane(QWidget):
         self._directory = CallerDirectory.for_connection(connection)
         self._background_tasks = background_tasks
         self._gateway = gateway
-        self._voicemail_repo = VoicemailRepository(connection)
         self._contact_actions = ContactActions(connection, self)
         self._person_key: str | None = None
         self._header_data: PersonHeaderData | None = None
@@ -417,25 +414,13 @@ class DetailPane(QWidget):
 
     def _mark_person_seen(self, person_key: str) -> None:
         """Öffnen einer Person: "gesehen bis" jetzt; neue Nachrichten auch auf der Box gelesen."""
-        mark_person_seen(self._conn, person_key)
-        new_messages = [
-            e.voicemail
-            for e in entries(self._conn, person_key)
-            if e.voicemail is not None and e.voicemail.is_new
-        ]
-        if new_messages and self._gateway.has_credentials:
-            self._background_tasks.start(
-                lambda: [self._gateway.voicemail_mark_read(m) for m in new_messages],
-                self,
-                lambda _result: self._on_marked_read(new_messages),
-                lambda error: self.status_label.setText(f"Markieren fehlgeschlagen: {error}"),
-                key=_MARK_READ_KEY,
-            )
+        mark_person_opened(
+            self._conn, person_key, self._background_tasks, self._gateway, self,
+            self._on_marked_read, self.status_label.setText,
+        )
         self.person_seen.emit()
 
-    def _on_marked_read(self, messages: list[VoicemailMessageRecord]) -> None:
-        for message in messages:
-            self._voicemail_repo.mark_read_locally(message.id)
+    def _on_marked_read(self) -> None:
         self.person_seen.emit()
         self.messages_marked_read.emit()
 
