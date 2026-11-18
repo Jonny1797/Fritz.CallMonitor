@@ -2,7 +2,9 @@ import os
 import sqlite3
 import time
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# Immer headless, auch wenn die Desktop-Sitzung QT_QPA_PLATFORM setzt (z. B. "wayland;xcb"):
+# sonst öffnen die Tests echte Fenster, und ein kachelnder Fenstermanager ignoriert resize().
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 import pytest
 

@@ -123,8 +123,12 @@ class ClassicLayout(MainLayout):
         splitter.setChildrenCollapsible(False)
         splitter.addWidget(self._stack)
         splitter.addWidget(self._detail)
-        splitter.setStretchFactor(0, 3)
-        splitter.setStretchFactor(1, 2)
+        # Liste : Detail wie im Mockup 1,25 : 1. Ohne Startgrößen richtet sich der Splitter
+        # nach den Größenhinweisen, und die breite Filterleiste drückt das Detail zu schmal.
+        splitter.setStretchFactor(0, 5)
+        splitter.setStretchFactor(1, 4)
+        splitter.setSizes([500, 400])
+        self._splitter = splitter
 
         body = QWidget()
         row = QHBoxLayout(body)

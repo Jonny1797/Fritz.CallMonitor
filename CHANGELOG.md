@@ -76,6 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- "Drei Spalten" now starts with list and detail pane at the mockup's 1.25 : 1 ratio, so the
+  detail pane's "Verlauf mit …" list is no longer cut off on the right.
 - "System" appearance now follows the desktop's dark/light preference even when Qt cannot see
   it (e.g. with the qt6ct platform theme on Hyprland/Sway): the app then reads and watches the
   XDG desktop portal's `color-scheme` setting.

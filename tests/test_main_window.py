@@ -2796,3 +2796,23 @@ def test_backup_panel_grid_wraps_cards_when_narrow(qtbot, connection):
 
     panel.resize(300, 600)
     qtbot.waitUntil(lambda: first.geometry().y() < second.geometry().y())
+
+
+def test_detail_pane_gets_mockup_share_of_width(qtbot, connection):
+    """Liste : Detail startet wie im Mockup bei 1,25 : 1, auch beim Zurückkommen aus
+    "Sicherung & Import" - das Detail wird nicht von der Filterleiste zusammengedrückt."""
+    window = _make_window(connection)
+    qtbot.addWidget(window)
+    window.resize(1400, 900)
+    window.show()
+    qtbot.waitExposed(window)
+    layout = window._layout
+
+    def detail_share() -> float:
+        list_width, detail_width = layout._splitter.sizes()
+        return detail_width / (list_width + detail_width)
+
+    assert detail_share() >= 0.42
+    layout.show_section(3)
+    layout.show_section(0)
+    assert detail_share() >= 0.42
