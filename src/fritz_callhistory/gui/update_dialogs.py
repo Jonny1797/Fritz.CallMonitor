@@ -1,4 +1,4 @@
-"""Dialoge der Update-Suche (Hilfe → Nach Updates suchen…)."""
+"""Dialoge der Update-Suche (Menü → Nach Updates suchen…)."""
 
 from __future__ import annotations
 

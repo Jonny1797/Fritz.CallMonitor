@@ -613,7 +613,7 @@ class MainWindow(QMainWindow):
             self._show_status("Zugangsdaten gespeichert.", 5000)
 
     def _check_for_updates(self) -> None:
-        """Hilfe → Nach Updates suchen…: einzige Stelle, die eine Anfrage an GitHub auslöst."""
+        """Menü → Nach Updates suchen…: einzige Stelle, die eine Anfrage an GitHub auslöst."""
         if self._app_updater is None:
             return
         self.background_tasks.start(
