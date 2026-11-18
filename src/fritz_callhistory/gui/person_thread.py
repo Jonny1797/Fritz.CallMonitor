@@ -6,8 +6,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt, QTimer, Signal
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -32,6 +31,7 @@ from fritz_callhistory.gui.format import (
 from fritz_callhistory.gui.models import port_device_display
 from fritz_callhistory.gui.person_header import PersonHeader
 from fritz_callhistory.gui.person_list import format_duration
+from fritz_callhistory.gui.voicemail_player import VoicemailPlayer
 from fritz_callhistory.gui.thread_items import (
     CallBubble,
     CallPill,
@@ -49,7 +49,6 @@ from fritz_callhistory.sync.history import (
     person_header,
 )
 
-_AUDIO_KEY = "voicemail-audio"
 _ACTION_KEY = "voicemail-action"
 _MARK_READ_KEY = "voicemail-mark-read"
 
@@ -86,17 +85,16 @@ class PersonThread(QWidget):
         self._gateway = gateway
         self._person_key: str | None = None
         self._header: PersonHeaderData | None = None
-        self._playing_id: int | None = None
         self._bubbles: dict[int, VoicemailBubble] = {}
-        self._audio_bytes: QByteArray | None = None
-        self._audio_buffer: QBuffer | None = None
 
-        self._player = QMediaPlayer(self)
-        self._audio_output = QAudioOutput(self)
-        self._player.setAudioOutput(self._audio_output)
-        self._player.positionChanged.connect(self._on_position_changed)
-        self._player.durationChanged.connect(self._on_duration_changed)
-        self._player.playbackStateChanged.connect(self._on_state_changed)
+        self._voicemail_player = VoicemailPlayer(
+            self._voicemail_repo, background_tasks, gateway, self
+        )
+        self._voicemail_player.position_changed.connect(self._on_position_changed)
+        self._voicemail_player.duration_changed.connect(self._on_duration_changed)
+        self._voicemail_player.playing_changed.connect(self._on_playing_changed)
+        self._voicemail_player.loaded.connect(lambda _message: self.reload())
+        self._voicemail_player.status_changed.connect(lambda text: self.status_label.setText(text))
 
         self.header = PersonHeader()
         self.header.call_requested.connect(self.call_requested)
@@ -161,8 +159,7 @@ class PersonThread(QWidget):
 
     def show_person(self, person_key: str) -> None:
         if person_key != self._person_key:
-            self._player.stop()
-            self._playing_id = None
+            self._voicemail_player.stop()
         self._person_key = person_key
         self.reload()
         # Erst nach dem Aufbau markieren: der Verlauf zeigt so noch, was neu war.
@@ -277,7 +274,7 @@ class PersonThread(QWidget):
                 position += 1
             self._items.insertWidget(position, self._entry_widget(entry, when, types))
             position += 1
-        bubble = self._bubbles.get(self._playing_id) if self._playing_id is not None else None
+        bubble = self._current_bubble()
         if bubble is not None:
             self._bind_player_to(bubble)
 
@@ -289,7 +286,7 @@ class PersonThread(QWidget):
             bubble = VoicemailBubble(entry.voicemail, clock, entry.unseen)
             bubble.play_clicked.connect(self._on_play_clicked)
             bubble.delete_clicked.connect(self._on_delete_clicked)
-            bubble.seek_requested.connect(self._player.setPosition)
+            bubble.seek_requested.connect(self._voicemail_player.seek)
             self._bubbles[entry.voicemail.id] = bubble
             return aligned_row(bubble, "left")
         call_type = entry.call_type or 0
@@ -322,50 +319,24 @@ class PersonThread(QWidget):
 
     # Anrufbeantworter: Abspielen (markiert auf der Box als gelesen, löscht nie)
     def _on_play_clicked(self, message: VoicemailMessageRecord) -> None:
-        if message.id == self._playing_id and self._player.source().isValid():
-            if self._player.isPlaying():
-                self._player.pause()
-            else:
-                self._player.play()
-            return
-        if not self._gateway.has_credentials or self._background_tasks.is_running(_AUDIO_KEY):
-            return
-        started = self._background_tasks.start(
-            lambda: self._gateway.voicemail_audio(message),
-            self,
-            lambda data: self._on_audio_ready(message, data),
-            lambda error: self.status_label.setText(f"Abspielen fehlgeschlagen: {error}"),
-            key=_AUDIO_KEY,
-        )
-        if started:
-            self.status_label.setText("Lade Nachricht …")
-
-    def _on_audio_ready(self, message: VoicemailMessageRecord, data: bytes) -> None:
-        self.status_label.setText("")
-        # Die Box hat die Nachricht beim Abspielen als gelesen markiert - lokal sofort nachziehen.
-        self._voicemail_repo.mark_read_locally(message.id)
-        self._playing_id = message.id
-        self._audio_bytes = QByteArray(data)
-        self._audio_buffer = QBuffer(self)
-        self._audio_buffer.setData(self._audio_bytes)
-        self._audio_buffer.open(QIODevice.OpenModeFlag.ReadOnly)
-        self._player.setSourceDevice(self._audio_buffer)
-        self.reload()
-        self._player.play()
+        self._voicemail_player.toggle(message)
 
     def _bind_player_to(self, bubble: VoicemailBubble) -> None:
-        bubble.slider.setRange(0, self._player.duration())
-        bubble.slider.setValue(self._player.position())
+        player = self._voicemail_player
+        bubble.slider.setRange(0, player.duration())
+        bubble.slider.setValue(player.position())
         bubble.slider.setEnabled(True)
         self._update_position_label(bubble)
-        bubble.set_playing(self._player.isPlaying())
+        bubble.set_playing(player.is_playing())
 
     def _current_bubble(self) -> VoicemailBubble | None:
-        return self._bubbles.get(self._playing_id) if self._playing_id is not None else None
+        playing_id = self._voicemail_player.playing_id
+        return self._bubbles.get(playing_id) if playing_id is not None else None
 
     def _update_position_label(self, bubble: VoicemailBubble) -> None:
+        player = self._voicemail_player
         bubble.position_label.setText(
-            f"{format_ms(self._player.position())} / {format_ms(self._player.duration())}"
+            f"{format_ms(player.position())} / {format_ms(player.duration())}"
         )
 
     def _on_position_changed(self, position: int) -> None:
@@ -380,10 +351,10 @@ class PersonThread(QWidget):
             bubble.slider.setRange(0, duration)
             self._update_position_label(bubble)
 
-    def _on_state_changed(self, state: QMediaPlayer.PlaybackState) -> None:
+    def _on_playing_changed(self, playing: bool) -> None:
         bubble = self._current_bubble()
         if bubble is not None:
-            bubble.set_playing(state == QMediaPlayer.PlaybackState.PlayingState)
+            bubble.set_playing(playing)
 
     # Anrufbeantworter: Löschen nur über die Schaltfläche, nach Bestätigung
     def _on_delete_clicked(self, message: VoicemailMessageRecord) -> None:
@@ -409,9 +380,8 @@ class PersonThread(QWidget):
         )
 
     def _on_delete_succeeded(self, message: VoicemailMessageRecord) -> None:
-        if message.id == self._playing_id:
-            self._player.stop()
-            self._playing_id = None
+        if message.id == self._voicemail_player.playing_id:
+            self._voicemail_player.stop()
         self._voicemail_repo.delete(message.id)
         self.reload()
 

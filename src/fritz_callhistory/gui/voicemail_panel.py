@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QSize, Signal
-from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtCore import QSize, Signal
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -26,10 +25,10 @@ from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.gui.format import format_ms
 from fritz_callhistory.gui.person_list import format_when
 from fritz_callhistory.gui.thread_items import ProgressTrack
+from fritz_callhistory.gui.voicemail_player import VoicemailPlayer
 from fritz_callhistory.gui.widgets import StatusLabel, section_title
 from fritz_callhistory.sync.box_gateway import BoxGateway
 
-_AUDIO_KEY = "voicemail-audio"
 _ACTION_KEY = "voicemail-action"
 
 NOTE_TEXT = (
@@ -56,17 +55,14 @@ class VoicemailPanel(QFrame):
         self._background_tasks = background_tasks
         self._gateway = gateway
         self.message: VoicemailMessageRecord | None = None
-        self._playing_id: int | None = None
         self._playing = False
-        self._audio_bytes: QByteArray | None = None
-        self._audio_buffer: QBuffer | None = None
 
-        self._player = QMediaPlayer(self)
-        self._audio_output = QAudioOutput(self)
-        self._player.setAudioOutput(self._audio_output)
-        self._player.positionChanged.connect(self._on_position_changed)
-        self._player.durationChanged.connect(self._on_duration_changed)
-        self._player.playbackStateChanged.connect(self._on_state_changed)
+        self._voicemail_player = VoicemailPlayer(self._repo, background_tasks, gateway, self)
+        self._voicemail_player.position_changed.connect(self._on_position_changed)
+        self._voicemail_player.duration_changed.connect(self._on_duration_changed)
+        self._voicemail_player.playing_changed.connect(self._set_playing)
+        self._voicemail_player.loaded.connect(self._on_loaded)
+        self._voicemail_player.status_changed.connect(lambda text: self.status_label.setText(text))
 
         self.title_label = section_title("")
         self.play_button = QPushButton()
@@ -75,7 +71,7 @@ class VoicemailPanel(QFrame):
         self.play_button.setIconSize(QSize(14, 14))
         self.play_button.clicked.connect(self._on_play_clicked)
         self.track = ProgressTrack()
-        self.track.seek_requested.connect(self._player.setPosition)
+        self.track.seek_requested.connect(self._voicemail_player.seek)
         self.position_label = QLabel("0:00 / 0:00")
         self.position_label.setFont(theme.mono_font(11))
         theme.set_role(self.position_label, "small")
@@ -108,13 +104,12 @@ class VoicemailPanel(QFrame):
 
     @property
     def playing_id(self) -> int | None:
-        return self._playing_id
+        return self._voicemail_player.playing_id
 
     def set_message(self, message: VoicemailMessageRecord | None) -> None:
         """Zeigt eine Nachricht; bei einer anderen als der laufenden stoppt die Wiedergabe."""
-        if message is None or message.id != self._playing_id:
-            self._player.stop()
-            self._playing_id = None
+        if message is None or message.id != self.playing_id:
+            self._voicemail_player.stop()
             self.track.setRange(0, 0)
             self.track.setValue(0)
             self.track.setEnabled(False)
@@ -123,7 +118,7 @@ class VoicemailPanel(QFrame):
         if message is None:
             return
         self.title_label.setText(f"Nachricht vom {format_when(message.message_date)}")
-        if message.id != self._playing_id:
+        if message.id != self.playing_id:
             total = format_ms((message.duration_seconds or 0) * 1000)
             self.position_label.setText(f"0:00 / {total}")
             self._set_playing(False)
@@ -133,8 +128,7 @@ class VoicemailPanel(QFrame):
         self._on_play_clicked()
 
     def stop(self) -> None:
-        self._player.stop()
-        self._playing_id = None
+        self._voicemail_player.stop()
         self._set_playing(False)
 
     def _apply_icons(self) -> None:
@@ -150,60 +144,28 @@ class VoicemailPanel(QFrame):
         message = self.message
         if message is None:
             return
-        if message.id == self._playing_id and self._player.source().isValid():
-            if self._player.isPlaying():
-                self._player.pause()
-            else:
-                self._player.play()
-            return
-        if not self._gateway.has_credentials or self._background_tasks.is_running(_AUDIO_KEY):
-            return
-        started = self._background_tasks.start(
-            lambda: self._gateway.voicemail_audio(message),
-            self,
-            lambda data: self._on_audio_ready(message, data),
-            lambda error: self.status_label.setText(f"Abspielen fehlgeschlagen: {error}"),
-            key=_AUDIO_KEY,
+        self._voicemail_player.toggle(
+            message, lambda loaded: self.message is not None and self.message.id == loaded.id
         )
-        if started:
-            self.status_label.setText("Lade Nachricht …")
 
-    def _on_audio_ready(self, message: VoicemailMessageRecord, data: bytes) -> None:
-        self.status_label.setText("")
-        if self.message is None or self.message.id != message.id:
-            return  # inzwischen eine andere Nachricht gewählt
-        # Die Box hat die Nachricht beim Abspielen als gelesen markiert - lokal nachziehen.
-        self._repo.mark_read_locally(message.id)
-        self._playing_id = message.id
-        self._audio_bytes = QByteArray(data)
-        self._audio_buffer = QBuffer(self)
-        self._audio_buffer.setData(self._audio_bytes)
-        self._audio_buffer.open(QIODevice.OpenModeFlag.ReadOnly)
-        self._player.setSourceDevice(self._audio_buffer)
+    def _on_loaded(self, _message) -> None:
         self.track.setEnabled(True)
-        self.track.setRange(0, self._player.duration())
+        self.track.setRange(0, self._voicemail_player.duration())
         self.read_changed.emit()
-        self._player.play()
 
     def _update_position_label(self) -> None:
         self.position_label.setText(
-            f"{format_ms(self._player.position())} / {format_ms(self._player.duration())}"
+            f"{format_ms(self._voicemail_player.position())} / "
+            f"{format_ms(self._voicemail_player.duration())}"
         )
 
     def _on_position_changed(self, position: int) -> None:
-        if self._playing_id is not None:
-            self.track.setValue(position)
-            self._update_position_label()
+        self.track.setValue(position)
+        self._update_position_label()
 
     def _on_duration_changed(self, duration: int) -> None:
-        if self._playing_id is not None:
-            self.track.setRange(0, duration)
-            self._update_position_label()
-
-    def _on_state_changed(self, state: QMediaPlayer.PlaybackState) -> None:
-        self._set_playing(
-            self._playing_id is not None and state == QMediaPlayer.PlaybackState.PlayingState
-        )
+        self.track.setRange(0, duration)
+        self._update_position_label()
 
     def _on_delete_clicked(self) -> None:
         message = self.message
@@ -231,7 +193,7 @@ class VoicemailPanel(QFrame):
         )
 
     def _on_delete_succeeded(self, message: VoicemailMessageRecord) -> None:
-        if message.id == self._playing_id:
+        if message.id == self.playing_id:
             self.stop()
         self._repo.delete(message.id)
         self.deleted.emit(message)

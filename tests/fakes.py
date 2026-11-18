@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import QObject, QUrl, Signal
+from PySide6.QtMultimedia import QMediaPlayer
+
 from fritz_callhistory.fritz.client import FritzPhonebookContact, VoicemailMessage
 
 
@@ -137,3 +140,63 @@ class FakeGateway:
 
     def count(self, name: str) -> int:
         return sum(1 for call in self.calls if call[0] == name)
+
+
+class FakeMediaPlayer(QObject):
+    """Ersatz für QMediaPlayer: kein FFmpeg-Backend (das stürzt bei ungültigen Testdaten
+    sporadisch im Decoder-Thread ab), aber dieselben Signale und Zustände."""
+
+    positionChanged = Signal(int)
+    durationChanged = Signal(int)
+    playbackStateChanged = Signal(object)
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._device = None
+        self._state = QMediaPlayer.PlaybackState.StoppedState
+        self._position = 0
+        self.play_calls = 0
+
+    def setAudioOutput(self, _output) -> None:
+        pass
+
+    def setSourceDevice(self, device, _url=None) -> None:
+        self._device = device
+
+    def sourceDevice(self):
+        return self._device
+
+    def source(self):
+        return QUrl()  # wie das Original bei einem Quellgerät
+
+    def _set_state(self, state) -> None:
+        if state != self._state:
+            self._state = state
+            self.playbackStateChanged.emit(state)
+
+    def play(self) -> None:
+        self.play_calls += 1
+        self._set_state(QMediaPlayer.PlaybackState.PlayingState)
+
+    def pause(self) -> None:
+        self._set_state(QMediaPlayer.PlaybackState.PausedState)
+
+    def stop(self) -> None:
+        self._position = 0
+        self._set_state(QMediaPlayer.PlaybackState.StoppedState)
+
+    def isPlaying(self) -> bool:
+        return self._state == QMediaPlayer.PlaybackState.PlayingState
+
+    def playbackState(self):
+        return self._state
+
+    def position(self) -> int:
+        return self._position
+
+    def duration(self) -> int:
+        return 4000
+
+    def setPosition(self, position: int) -> None:
+        self._position = position
+        self.positionChanged.emit(position)

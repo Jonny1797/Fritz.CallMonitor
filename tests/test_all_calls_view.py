@@ -605,3 +605,66 @@ def test_anonymous_live_ring_shows_anonymous_row_and_opens_anonymous_history(qtb
     with qtbot.waitSignal(view.person_selected, timeout=1000) as blocker:
         view._list.itemDoubleClicked.emit(view._list.item(0))
     assert blocker.args == ["nanonymous"]
+
+
+# --- Wiederhergestellt aus #56 (beim Umbau auf Zeilen entfallen) --------------------
+
+
+def test_search_combines_with_date_range(qtbot, connection):
+    _seed(
+        connection,
+        ("+491111", "2026-06-01T10:00:00", 1),
+        ("+491111", "2026-06-12T10:00:00", 1),
+        ("+492222", "2026-06-12T11:00:00", 1),
+    )
+    view = _view(qtbot, connection)
+
+    view.filter_bar.from_edit.setDate(QDate(2026, 6, 10))
+    assert len(_calls(view)) == 2
+    view.set_search_text("1111")
+    view.reload()
+
+    assert [c.call_date for c in _calls(view)] == ["2026-06-12T10:00:00"]
+
+
+def test_live_call_groups_under_existing_contact(qtbot, connection):
+    _phonebook(connection, "Erika Muster", "+49176555")
+    _seed(connection, ("+49176555", "2026-06-15T09:00:00", 1))
+    view = _view(qtbot, connection)
+
+    view.on_live_ring("1", "+49176555", "069987654")
+
+    assert len(ContactRepository(connection).search("")) == 1
+    live_item = next(i for i in _items(view) if isinstance(i.data(ITEM_ROLE), LiveCall))
+    with qtbot.waitSignal(view.person_selected, timeout=1000) as blocker:
+        view._list.itemDoubleClicked.emit(live_item)
+    stored_item = next(i for i in _items(view) if not isinstance(i.data(ITEM_ROLE), LiveCall))
+    with qtbot.waitSignal(view.person_selected, timeout=1000) as stored:
+        view._list.itemDoubleClicked.emit(stored_item)
+    assert blocker.args == stored.args
+    assert blocker.args[0].startswith("c")
+
+
+def test_live_call_hidden_by_date_range_in_the_past(qtbot, connection):
+    view = _view(qtbot, connection)
+    view.on_live_ring("1", "+49176555", "069987654")
+    assert len(_calls(view)) == 1
+
+    view.filter_bar.to_edit.setDate(QDate(2026, 6, 1))
+
+    assert _calls(view) == []
+
+
+def test_live_call_and_search_with_date_range_combined(qtbot, connection):
+    _phonebook(connection, "Erika Muster", "+49176555")
+    view = _view(qtbot, connection)
+    view.on_live_ring("1", "+49176555", "069987654")
+
+    view.filter_bar.from_edit.setDate(QDate(2026, 6, 15))
+    view.set_search_text("erika")
+    view.reload()
+    assert len(_calls(view)) == 1
+
+    view.set_search_text("nobody")
+    view.reload()
+    assert _calls(view) == []

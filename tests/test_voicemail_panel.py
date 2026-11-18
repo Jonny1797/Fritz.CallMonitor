@@ -54,8 +54,35 @@ def test_play_fetches_audio_and_marks_read_locally(qtbot, connection):
         panel.play()
     qtbot.waitUntil(_idle(tasks, "voicemail-audio"), timeout=2000)
 
-    assert panel._audio_bytes.data() == b"RIFF..."
+    assert panel._voicemail_player.player.sourceDevice() is not None
     assert VoicemailRepository(connection).list_messages()[0].is_new is False
+
+
+def test_play_starts_the_player_with_the_loaded_audio(qtbot, connection):
+    panel, tasks = _panel(qtbot, connection, voicemail_audio=lambda m: b"RIFF...")
+
+    panel.play()
+    qtbot.waitUntil(lambda: panel.playing_id is not None, timeout=2000)
+
+    assert panel._voicemail_player.player.play_calls == 1
+    assert panel._voicemail_player.is_playing()
+    assert panel.track.isEnabled()
+
+
+def test_second_play_toggles_instead_of_fetching_the_audio_again(qtbot, connection):
+    fetched = []
+    panel, tasks = _panel(
+        qtbot, connection, voicemail_audio=lambda m: fetched.append(m.id) or b"RIFF..."
+    )
+    panel.play()
+    qtbot.waitUntil(lambda: panel.playing_id is not None, timeout=2000)
+    qtbot.waitUntil(_idle(tasks, "voicemail-audio"), timeout=2000)
+
+    panel.play()
+    qtbot.wait(100)
+
+    assert fetched == [panel.message.id]
+    assert not tasks.is_running("voicemail-audio")
 
 
 def test_play_does_nothing_without_credentials(qtbot, connection):

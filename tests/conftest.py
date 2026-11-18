@@ -61,3 +61,11 @@ def has_window_focus(widget) -> bool:
     Anders als QWidget.hasFocus() hängt das nicht davon ab, dass die offscreen-Plattform
     das Fenster (asynchron) aktiviert hat - setFocus() merkt sich das Ziel sofort."""
     return widget.window().focusWidget() is widget
+
+
+@pytest.fixture(autouse=True)
+def _fake_media_player(mocker):
+    """Kein echtes FFmpeg-Backend in Tests (sporadischer Absturz im Decoder-Thread)."""
+    from tests.fakes import FakeMediaPlayer
+
+    mocker.patch("fritz_callhistory.gui.voicemail_player.make_media_player", FakeMediaPlayer)

@@ -186,3 +186,32 @@ def test_people_strip_holds_backup_button(qtbot, connection):
     window, _ = _window(qtbot, connection, "people")
 
     assert window._layout.backup_button.parent() is window._layout.chrome
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+def test_phonebook_and_backup_actions_are_reachable_in_backup_and_import(
+    qtbot, connection, mocker, layout
+):
+    """Die früheren Menüpunkte (Telefonbuch importieren/exportieren, Von Box, Sicherung)
+    liegen ohne Menüleiste im Bereich "Sicherung & Import"."""
+    # Klassenweit ersetzen, bevor das Fenster seine Signale verbindet (sonst öffnen Dialoge).
+    backup = mocker.patch.object(MainWindow, "_start_backup")
+    restore = mocker.patch.object(MainWindow, "_start_restore")
+    from_box = mocker.patch.object(MainWindow, "_open_phonebook_import_dialog")
+    window, _ = _window(qtbot, connection, layout)
+    shown = window._layout
+    panel = shown._backup_panel
+    imported = mocker.patch.object(shown._phonebook_tab, "import_from_file")
+    exported = mocker.patch.object(shown._phonebook_tab, "export_to_file")
+
+    panel.import_from_file_button.click()
+    panel.export_to_file_button.click()
+    panel.import_from_box_button.click()
+    panel.backup_button.click()
+    panel.restore_button.click()
+
+    imported.assert_called_once()
+    exported.assert_called_once()
+    from_box.assert_called_once()
+    backup.assert_called_once()
+    restore.assert_called_once()
