@@ -278,13 +278,16 @@ class AllCallsView(QWidget):
 
     # Live-Anrufe ---------------------------------------------------------------------
 
-    def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
+    def on_live_ring(
+        self, connection_id: str, caller_number: str, called_number: str,
+        at: datetime | None = None,
+    ) -> None:
         identity = self._caller_directory.register(caller_number)
         self._live_calls[connection_id] = LiveCall(
             caller_number=caller_number,
             called_number=called_number,
             identity=identity,
-            started_at=self._now_provider().isoformat(),
+            started_at=(at or self._now_provider()).isoformat(),
         )
         self._reload()
 

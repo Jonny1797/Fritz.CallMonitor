@@ -106,10 +106,15 @@ class MainLayout(QWidget):
         raise NotImplementedError
 
     # Live calls
-    def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
+    # at: Zeitpunkt des Ereignisses; nur beim Nachspielen nach einem Wechsel der Anordnung
+    # gesetzt, damit Dauer und Startzeit weiterlaufen statt neu zu beginnen.
+    def on_live_ring(
+        self, connection_id: str, caller_number: str, called_number: str,
+        at: datetime | None = None,
+    ) -> None:
         pass
 
-    def on_live_connected(self, connection_id: str) -> None:
+    def on_live_connected(self, connection_id: str, at: datetime | None = None) -> None:
         pass
 
     def on_live_disconnected(self, connection_id: str) -> None:

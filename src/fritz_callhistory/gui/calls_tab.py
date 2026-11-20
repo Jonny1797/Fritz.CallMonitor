@@ -119,8 +119,11 @@ class CallsTab(QWidget):
         self.all_calls_view.refresh_seen()
         self.reload_people()
 
-    def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
-        self.all_calls_view.on_live_ring(connection_id, caller_number, called_number)
+    def on_live_ring(
+        self, connection_id: str, caller_number: str, called_number: str,
+        at: datetime | None = None,
+    ) -> None:
+        self.all_calls_view.on_live_ring(connection_id, caller_number, called_number, at)
 
     def on_live_connected(self, connection_id: str) -> None:
         self.all_calls_view.on_live_connected(connection_id)

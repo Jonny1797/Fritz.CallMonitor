@@ -486,13 +486,16 @@ class PeopleLayout(MainLayout):
         self._right.setCurrentWidget(self._thread)
 
     # Live calls: nur die laufende Anzeige (die Chronik zeigt gespeicherte Einträge)
-    def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
+    def on_live_ring(
+        self, connection_id: str, caller_number: str, called_number: str,
+        at: datetime | None = None,
+    ) -> None:
         self._live_ids.add(connection_id)
-        self._running_call.ring(connection_id, caller_number)
+        self._running_call.ring(connection_id, caller_number, at)
         self._place_running_call()
 
-    def on_live_connected(self, connection_id: str) -> None:
-        self._running_call.connected(connection_id)
+    def on_live_connected(self, connection_id: str, at: datetime | None = None) -> None:
+        self._running_call.connected(connection_id, at)
         self._place_running_call()
 
     def on_live_disconnected(self, connection_id: str) -> None:
@@ -510,12 +513,15 @@ class PeopleLayout(MainLayout):
         card = self._running_call
         card.adjustSize()
         card.resize(max(card.sizeHint().width(), 320), card.sizeHint().height())
-        card.move(self.width() - card.width() - 16, self.height() - card.height() - 16)
+        # Über der unteren Leiste, damit Sicherung und Menü bedienbar bleiben.
+        card.move(self.width() - card.width() - 16, self.chrome.y() - card.height() - 16)
         card.raise_()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        if self._running_call.isVisible():
+        # isHidden statt isVisible: beim Nachspielen nach einem Wechsel ist die Anordnung
+        # selbst noch nicht sichtbar, die Karte muss trotzdem neu platziert werden.
+        if not self._running_call.isHidden():
             self._place_running_call()
 
     def refresh_backup_info(self) -> None:

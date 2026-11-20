@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import subprocess
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -70,6 +70,18 @@ _SHUTDOWN_FAILSAFE_MS = 30_000
 _MAX_SECTIONS = 4
 
 
+
+@dataclass
+class _ActiveCall:
+    """Ein laufender Live-Anruf, wie das Fenster ihn sich merkt, um ihn nach einem Wechsel
+    der Anordnung in der neuen nachzuspielen (die alte samt ihrem Zustand wird verworfen)."""
+
+    caller_number: str
+    called_number: str
+    rang_at: datetime
+    connected_at: datetime | None = None
+
+
 class MainWindow(QMainWindow):
     def __init__(
         self,
@@ -100,6 +112,7 @@ class MainWindow(QMainWindow):
         self._caller_directory = CallerDirectory.for_connection(connection)
         self._show_incoming_call_popup = config.show_incoming_call_popup
         self._incoming_call_popups: dict[str, IncomingCallPopup] = {}
+        self._active_calls: dict[str, _ActiveCall] = {}
         # Vorab auf None: _refresh_credentials_state() legt den Timer erst an,
         # sobald Zugangsdaten vorhanden sind und ein Intervall konfiguriert ist.
         self._auto_sync_timer: QTimer | None = None
@@ -205,15 +218,13 @@ class MainWindow(QMainWindow):
         if config.address:
             self._call_monitor = CallMonitorThread(config.address, parent=self)
             self._call_monitor.ring.connect(self._on_ring)
-            self._call_monitor.ring.connect(lambda *a: self._layout.on_live_ring(*a))
-            self._call_monitor.connected.connect(lambda *a: self._layout.on_live_connected(*a))
-            self._call_monitor.disconnected.connect(
-                lambda *a: self._layout.on_live_disconnected(*a)
-            )
+            self._call_monitor.ring.connect(self._on_live_ring)
+            self._call_monitor.connected.connect(self._on_live_connected)
+            self._call_monitor.disconnected.connect(self._on_live_disconnected)
             self._call_monitor.connected.connect(self._close_incoming_call_popup)
             self._call_monitor.disconnected.connect(self._close_incoming_call_popup)
             self._call_monitor.connection_lost.connect(self._on_call_monitor_connection_lost)
-            self._call_monitor.connection_lost.connect(lambda *_: self._layout.clear_live_calls())
+            self._call_monitor.connection_lost.connect(lambda *_: self._clear_live_calls())
             self._call_monitor.start()
 
     def closeEvent(self, event: QCloseEvent) -> None:
@@ -282,6 +293,35 @@ class MainWindow(QMainWindow):
         Busy-Thread-Drain/Failsafe)."""
         self._quit_requested = True
         self.close()
+
+    # Live-Anrufe: merken und an die aktuelle Anordnung weiterreichen
+    def _on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
+        self._active_calls[connection_id] = _ActiveCall(
+            caller_number, called_number, rang_at=datetime.now()
+        )
+        self._layout.on_live_ring(connection_id, caller_number, called_number)
+
+    def _on_live_connected(self, connection_id: str) -> None:
+        call = self._active_calls.get(connection_id)
+        if call is not None:
+            call.connected_at = datetime.now()
+        self._layout.on_live_connected(connection_id)
+
+    def _on_live_disconnected(self, connection_id: str) -> None:
+        self._active_calls.pop(connection_id, None)
+        self._layout.on_live_disconnected(connection_id)
+
+    def _clear_live_calls(self) -> None:
+        self._active_calls.clear()
+        self._layout.clear_live_calls()
+
+    def _replay_live_calls(self, layout: MainLayout) -> None:
+        for connection_id, call in self._active_calls.items():
+            layout.on_live_ring(
+                connection_id, call.caller_number, call.called_number, call.rang_at
+            )
+            if call.connected_at is not None:
+                layout.on_live_connected(connection_id, call.connected_at)
 
     def _on_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
         identity = self._caller_directory.identify(caller_number)
@@ -438,6 +478,7 @@ class MainWindow(QMainWindow):
         old.hide()
         old.deleteLater()
         self._attach_chrome(new)
+        self._replay_live_calls(new)
         if message:
             new.show_message(message, 5000)
 

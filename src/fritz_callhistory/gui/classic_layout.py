@@ -5,6 +5,7 @@ Detailbereich mit dem Verlauf der gewählten Person."""
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 from typing import Any
 
 from PySide6.QtWidgets import (
@@ -219,13 +220,16 @@ class ClassicLayout(MainLayout):
         # CallsTab meldet die Person über person_selected an den Detailbereich.
         self._calls_tab.show_person(person_key)
 
-    def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
-        self._calls_tab.on_live_ring(connection_id, caller_number, called_number)
-        self._running_call.ring(connection_id, caller_number)
+    def on_live_ring(
+        self, connection_id: str, caller_number: str, called_number: str,
+        at: datetime | None = None,
+    ) -> None:
+        self._calls_tab.on_live_ring(connection_id, caller_number, called_number, at)
+        self._running_call.ring(connection_id, caller_number, at)
 
-    def on_live_connected(self, connection_id: str) -> None:
+    def on_live_connected(self, connection_id: str, at: datetime | None = None) -> None:
         self._calls_tab.on_live_connected(connection_id)
-        self._running_call.connected(connection_id)
+        self._running_call.connected(connection_id, at)
 
     def on_live_disconnected(self, connection_id: str) -> None:
         self._running_call.disconnected(connection_id)

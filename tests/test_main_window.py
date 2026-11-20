@@ -1,4 +1,5 @@
 from datetime import date as Date
+from datetime import timedelta
 import threading
 
 import pytest
@@ -2304,13 +2305,49 @@ def test_running_call_shows_ringing_then_connected_with_label(qtbot, connection,
     window._layout.on_live_ring("1", "+491761111111", "")
     assert not display.isHidden()
     assert display.state_label.text() == "Klingelt"
+    # Vor dem Annehmen ist es noch kein Gespräch.
+    assert display.headline_label.text() == "Eingehender Anruf"
     assert "Anna" in display.label.text()
     assert "+49 176 1111111" in display.label.text()
     assert display.duration_label.text() == "0:00"
 
     window._layout.on_live_connected("1")
     assert display.state_label.text() == "Verbunden"
+    assert display.headline_label.text() == "Gespräch läuft"
     assert "Anna" in display.label.text()
+
+
+@pytest.mark.parametrize(("start", "target"), [("classic", "people"), ("people", "classic")])
+def test_layout_switch_keeps_running_call(qtbot, connection, start, target):
+    window, _gateway = _running_window(qtbot, connection, start)
+    window._on_live_ring("1", "+491761111111", "")
+    window._on_live_connected("1")
+    window._active_calls["1"].connected_at -= timedelta(seconds=75)
+
+    window._switch_layout(target)
+
+    display = window._layout._running_call
+    assert not display.isHidden()
+    assert display.state_label.text() == "Verbunden"
+    # Die Dauer läuft weiter statt nach dem Wechsel bei 0:00 neu zu beginnen.
+    assert display.duration_label.text() in ("1:15", "1:16")
+
+    window._on_live_disconnected("1")
+    assert display.isHidden()
+    window._switch_layout(start)
+    assert window._layout._running_call.isHidden()
+
+
+def test_people_running_call_card_leaves_bottom_bar_free(qtbot, connection):
+    window, _gateway = _running_window(qtbot, connection, "people")
+    window.resize(1000, 700)
+    window.show()
+    qtbot.waitExposed(window)
+
+    window._layout.on_live_ring("1", "+491761111111", "")
+
+    card = window._layout._running_call
+    assert card.geometry().bottom() < window._layout.chrome.geometry().top()
 
 
 @pytest.mark.parametrize("layout", ["classic", "people"])
@@ -2731,7 +2768,7 @@ def test_running_call_strip_shows_headline_and_open_button(qtbot, connection):
     window.show()
     window._layout.on_live_ring("1", "+49 176 1111111", "")
 
-    assert display.headline_label.text() == "Gespräch läuft"
+    assert display.headline_label.text() == "Eingehender Anruf"
     assert display.open_button.text() == "Verlauf öffnen"
     assert display.open_button.isVisibleTo(display)
 

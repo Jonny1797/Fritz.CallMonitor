@@ -20,6 +20,11 @@ from fritz_callhistory.gui.format import format_duration
 from fritz_callhistory.sync.normalize import format_number_display
 
 _STATE_TEXT = {LiveCallState.RINGING: "Klingelt", LiveCallState.CONNECTED: "Verbunden"}
+# "Gespräch läuft" erst nach dem Annehmen - solange es klingelt, ist es noch keins.
+_HEADLINE_TEXT = {
+    LiveCallState.RINGING: "Eingehender Anruf",
+    LiveCallState.CONNECTED: "Gespräch läuft",
+}
 
 
 @dataclass
@@ -95,19 +100,19 @@ class RunningCallDisplay(QFrame):
         self.hide()
 
     # Zustand
-    def ring(self, connection_id: str, caller_number: str) -> None:
+    def ring(self, connection_id: str, caller_number: str, at: datetime | None = None) -> None:
         self._calls[connection_id] = _Running(
             identity=self._directory.identify(caller_number),
             number=caller_number,
-            started=self._now_provider(),
+            started=at or self._now_provider(),
         )
         self._update()
 
-    def connected(self, connection_id: str) -> None:
+    def connected(self, connection_id: str, at: datetime | None = None) -> None:
         call = self._calls.get(connection_id)
         if call is not None:
             call.state = LiveCallState.CONNECTED
-            call.started = self._now_provider()
+            call.started = at or self._now_provider()
             self._update()
 
     def disconnected(self, connection_id: str) -> None:
@@ -151,6 +156,7 @@ class RunningCallDisplay(QFrame):
         if call.identity.name and number:
             text = f"{text}  {number}"
         self.label.setText(text)
+        self.headline_label.setText(_HEADLINE_TEXT[call.state])
         self.state_label.setText(_STATE_TEXT[call.state])
         elapsed = int((self._now_provider() - call.started).total_seconds())
         self.duration_label.setText(format_duration(elapsed))

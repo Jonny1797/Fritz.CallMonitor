@@ -71,7 +71,7 @@ def test_floating_running_call_card_shows_dot_headline_timer_and_open(qtbot, con
 
     assert display.live_dot.isVisibleTo(display)
     assert display.headline_label.isVisibleTo(display)
-    assert display.headline_label.text() == "Gespräch läuft"
+    assert display.headline_label.text() == "Eingehender Anruf"
     assert display.open_button.text() == "Öffnen"
     assert display.open_button.isVisibleTo(display)
     assert display.duration_label.isVisibleTo(display)

@@ -7,239 +7,142 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- The "Kontakte" section of "Drei Spalten" now lists the local phonebook as rows (avatar with
-  initials, name, first number in monospace plus "+n" for more numbers, "Telefonbuch" tag), sorted
-  by name, with a "Kontakte durchsuchen" field (matches name and number) and an accent "Neuer
-  Kontakt" button. Selecting a row or "Neuer Kontakt" opens the contact form in the right pane
-  ("Kontakt bearbeiten" / "Neuer Kontakt", number rows with type and remove button, notes, save,
-  cancel and delete with confirmation) instead of a dialog. The form is one reusable widget that
-  "Personen" still shows inside its edit dialog. Contacts stay local.
-- The "Anrufbeantworter" section of "Drei Spalten" now uses the same rows and filter bar as the call
-  list (without the call type switch and grouping): amber voicemail icon, unseen dot for new
-  messages, name, number with number type or "nicht im Telefonbuch", time and duration. The
-  "Abspielen / Anrufen / Gelesen / Löschen" button row and the player bar are gone; selecting a row
-  shows the player, the note and "Auf der Fritz!Box löschen" in the detail pane (double-click starts
-  playback, "Anrufen" is in the person header). Playing still marks the message as read on the box
-  and never deletes it; deleting still asks first.
-- "Nach Person gruppieren" in "Drei Spalten" now shows one row per Person instead of the old pair
-  of contacts and calls tables: avatar with initials, name (bold if the Person has unseen calls),
-  "n Einträge · zuletzt <time>", small per-call-type counts with coloured icons and an unseen
-  badge. A Person is a phonebook contact with all its numbers, otherwise a single caller; all
-  anonymous callers form one Person (the old per-number grouping, e.g. "Unbekannt", is gone).
-  The filter bar applies to the grouped rows too, and selecting a row opens the Person in the
-  detail pane and marks them seen.
-- The right pane of "Drei Spalten" now has the compact mockup structure: the shared person header
-  (avatar, name, numbers with type, notes, "Anrufen" buttons, "Bearbeiten" or "Als Kontakt
-  speichern"), an "Ausgewählter Anruf" panel (call type icon, bold call type, time, "Dauer" in
-  monospace, device, line and number) or, for a voicemail, a panel with "Nachricht vom <time>", the
-  player, the note that playing marks it as read on the Fritz!Box while it stays stored until you
-  delete it, and a red "Auf der Fritz!Box löschen" button (still asks for confirmation). Below,
-  "Verlauf mit <Name> (n)" lists one line per entry (unseen ones in bold) with an "anhören" button
-  on voicemails that selects and plays that message. Switching the section clears the pane, so it
-  never shows a stale person.
-- The call list in "Drei Spalten" is now made of compact one-line rows (coloured call type icon,
-  unseen dot, name in bold if unseen, number in monospace with number type or "<type> · nicht im
-  Telefonbuch", time and duration) with a soft accent background for unseen and selected rows;
-  live calls appear as rows too. A single filter bar replaces the five-column table header
-  controls: search, empty-able from/to dates, an "Alle | Eingehend | Ausgehend | Verpasst" switch,
-  the checkboxes "Nach Person gruppieren" and "Nur ungesehene", and "Alle als gesehen markieren"
-  (shown only while there are unseen calls). An empty result shows "Keine Einträge für diese Suche
-  oder diesen Zeitraum."; the filter survives a switch to "Personen" and back.
-- Dialogs, the incoming-call popup and the running-call card now follow the theme in light and
-  dark mode: the popup is a ringing card (round light-green phone icon, "Eingehender Anruf",
-  name, number in monospace, primary "Kontakt anzeigen" and ghost "Schließen"; still display-only),
-  the floating running-call card in "Personen" shows a live dot, "Gespräch läuft" above the name,
-  a large timer and an "Öffnen" button, and settings, credentials, contact editing, phonebook
-  picker, update dialogs, about and confirmation message boxes use theme buttons, inputs, check
-  boxes, group boxes and progress bars with no hardcoded colours.
-- "Sicherung & Import" in "Drei Spalten" now spans the list and the detail column (the detail pane
-  is hidden while the section is shown) and shows its actions as cards in a responsive grid: one
-  card "Sicherung" (back up, restore, last backup) and one card "Telefonbuch" (import from Box,
-  import and export file), each with an icon title, a short description and normal-width buttons
-  (primary for the main action). The "Personen" dialog uses the same panel. All actions work as
-  before.
-- "Drei Spalten" now looks like one piece: the navigation (with an icon per entry, round count
-  badges for new missed calls and new voicemails instead of "(2 neu verpasst)", the active entry
-  in the soft accent colour and "n Einträge lokal gespeichert" at the bottom), the list and the
-  detail pane share the window edges and are separated only by thin divider lines. The running
-  call appears as a light-green strip under the header bar with a live dot, "Gespräch läuft",
-  name, timer and a "Verlauf öffnen" button.
-- A person's history in "Personen" now looks like the design mockup: a shared person header
-  (large avatar with initials, numbers prefixed with their type such as "Mobil", a "Telefonbuch"
-  tag, accent "Anrufen" buttons, "Bearbeiten" and a trash icon), a strip "Gesamter Verlauf · n
-  Einträge" (becoming "Gefiltert: … · Filter zurücksetzen"), day separators like "Sa., 7. Nov.",
-  incoming and outgoing calls as chat bubbles, missed and rejected calls as coloured pills, and
-  voicemails with a round play button, progress track and "Löschen". Unseen entries get an accent
-  ring. Behaviour is unchanged.
-
-### Fixed
-
-- Restoring a backup is now refused while any background task is running, not only a sync or
-  backup. Before, a voicemail action, marking messages as read or a Box phonebook import that was
-  still running could write into the freshly restored data.
-- After restoring a backup, "Drei Spalten" uses the backup's "gesehen" time right away instead of
-  only after a restart or layout switch.
-- Opening a second person while the first one's new voicemails are still being marked as read on
-  the Fritz!Box now marks the second person's messages too; before, they were silently skipped.
-- Playing a voicemail in "Personen" now clears its "neu" count in the sidebar right away.
-- In "Drei Spalten", switching to another section and back left the previously selected list row
-  highlighted while the detail pane was empty; clicking it again did nothing, so a lone voicemail
-  could not be played again until restart. Switching sections now clears the list selection too.
-- "Drei Spalten" now starts with list and detail pane at the mockup's 1.25 : 1 ratio, so the
-  detail pane's "Verlauf mit …" list is no longer cut off on the right.
-- "System" appearance now follows the desktop's dark/light preference even when Qt cannot see
-  it (e.g. with the qt6ct platform theme on Hyprland/Sway): the app then reads and watches the
-  XDG desktop portal's `color-scheme` setting.
-- Filter bar of "Anrufliste" and "Anrufbeantworter": search, date fields, separator, call type
-  switch and checkboxes are now vertically centred on one line instead of stepping upwards, the
-  bar's inner padding is applied, and the date fields are as tall as the search field.
-- Date filter fields show a calendar icon on their picker button. Typing, arrow keys or the
-  mouse wheel in an empty date field now start from today instead of 01.01.2000, and typing
-  "15.03.2025" with dots works.
-
-- The incoming-call popup's "Kontakt anzeigen" now opens the right person; it used the caller
-  table id instead of the phonebook contact (or the number for callers without a contact).
-- Pausing and resuming a voicemail no longer fetches the audio from the Fritz!Box again; the
-  second click on the play button toggles playback.
-- In the narrow detail pane of "Drei Spalten", the number field of the contact form now
-  gets the full row width; type and default choice sit on a second line.
-
 ### Added
 
-- New setting "Darstellung" (System, Hell, Dunkel) in Einstellungen, plus a quick light/dark
-  toggle ("Dunkles Design" / "Helles Design") in the window's menu button. The change applies
-  immediately without a restart and is remembered; on "System" the app follows the desktop when it
-  switches between light and dark.
-- The window no longer has a menu bar or status bar. "Drei Spalten" shows a header bar and
-  "Personen" a bottom strip with the connection state to the Fritz!Box (green dot when connected),
-  "Stand HH:MM" of the last sync, an "Aktualisieren" button (also F5) and a menu button with
-  "Einstellungen…", "Zugangsdaten ändern…", "Nach Updates suchen…" and "Über…". Sync results,
-  sync errors and dial feedback appear there as short messages. The Telefonbuch import and export
-  are reached only through "Sicherung & Import".
-- New "Sicherung & Import" area (a section in "Drei Spalten", a dialog opened from the bottom of
-  "Personen"). "Jetzt sichern …" saves a complete copy of your local data (calls, voicemails,
-  Telefonbuch) to a file you choose, named `anrufverlauf-<date>.sqlite` by default, while the
-  window stays usable; it shows when the last backup was made and how much it contained.
-  "Wiederherstellen …" checks the file first and refuses files that are not a backup of this app
-  or come from a newer version, then, after a confirmation, replaces your local data with the
-  backup (backups from older versions are upgraded) and refreshes all lists. The Telefonbuch
-  import and export and "Von Box importieren …" are available there too.
-- Telefonbuch contacts can be managed right where a person is shown, in both layouts: "Bearbeiten"
-  and "Löschen" in the header of a person who is in the Telefonbuch, and "Als Kontakt speichern"
-  for a caller who is not (the form opens with that number filled in). "Personen" also has a
-  "+ Kontakt" button in the sidebar. Adding a number to a contact merges that number's history
-  into the person, and deleting a contact (after a confirmation) keeps all entries, which are then
-  shown by number. Names update immediately in all lists. The form says that changes stay in the
-  app and don't change the Fritz!Box's Telefonbuch.
-- While a call is ringing or connected, both layouts show it prominently: a green bar across the
-  window in "Drei Spalten", a floating card at the bottom right in "Personen". It shows the
-  caller's name, the number, "Klingelt" or "Verbunden" and a duration that ticks every second,
-  whatever you have open. Clicking it opens that person. It disappears when the call ends.
-- New setting "Anordnung" under "Einstellungen…": "Drei Spalten" (the familiar tabs, still the
-  default) or "Personen". "Personen" shows a sidebar of people sorted by their latest activity,
-  each with their name, the type and time of the last call or voicemail; a person's several
-  numbers appear as one entry. The layout switches immediately without a restart, running syncs
-  and downloads keep going, and the choice is remembered.
-- "Personen": selecting a person shows their history as a chat-style thread, newest at the bottom:
-  incoming calls on the left, outgoing calls on the right (with duration, time and device),
-  missed and rejected calls as centered notes, and voicemails as bubbles with play/pause, seek and
-  position. Days are separated ("Heute", "Gestern", date). The header shows the name, all numbers
-  with their type (Default number first), notes and an "Anrufen" button per number (none for
-  anonymous callers). Playing a voicemail never deletes it; "Löschen" asks for confirmation first.
-- "Personen": the sidebar now has filters that narrow the whole list of people: a search by name
-  or number (typing "0171…" also finds "+49 171…"), a type filter (Alle / Neu / Verpasst / AB;
-  "Verpasst" does not include rejected calls, "Neu" does not filter yet), quick date choices
-  (Alles / Heute / Gestern / 7 Tage / 30 Tage) plus from/to dates, and a "Personen" / "Chronik"
-  switch that lists all entries chronologically (click one to open the person). People without
-  entries in the chosen period disappear. A "Filter aktiv" hint with "Alle Filter zurücksetzen"
-  shows when a filter is on, and the open history is limited to the same dates. Search and dates
-  are kept when you switch the layout; "/" and Ctrl+F focus the search.
-- Unseen entries: missed calls (not rejected ones) and new voicemails are highlighted and counted.
-  Opening a person marks everything of theirs as seen (and marks their new voicemails as read on
-  the Fritz!Box), so the highlight is gone the next time you look. "Personen" shows bold people
-  with a "(n neu)" badge, a count on the "Neu" filter (which now really shows only unseen entries)
-  and outlined entries in the thread; "Drei Spalten" highlights the rows and counts them in the
-  navigation. "Alle als gesehen markieren" clears everything at once. Older versions of the app
-  keep working with the same database.
-- "Drei Spalten" now has a navigation column on the left ("Anrufliste", "Anrufbeantworter",
-  "Kontakte", "Sicherung & Import" – the last one is still empty) instead of tabs, switchable with
-  Ctrl+1…4, and a detail pane on the right. Selecting a call, voicemail or contact shows the
-  person's name, numbers, notes and an "Anrufen" button per number, the details of the selected
-  call (type, time, duration, device, port) and the person's full history across all of their
-  numbers. The "Gruppieren" switch in the call list is now called "Nach Person gruppieren".
-- "Hilfe → Nach Updates suchen…" checks GitHub for a newer Release (only when triggered) and shows
-  the release notes. "Jetzt aktualisieren" downloads the matching file with a cancellable progress
-  dialog, verifies it against the Release's `SHA256SUMS`, swaps it in place of the running file and
-  offers "Jetzt neu starten" / "Später"; a later check reports "Neustart ausstehend" instead of
-  downloading again. Quitting the app during the download cancels it. The previous file is kept as
-  `.old` and removed on the next start, together with any leftover `.new` from an aborted download
-  (on Windows with retries while the old process still holds `.old`). When the app
-  cannot update itself (running from source, folder not writable, unsupported OS, no matching file)
-  the reason is shown and the release page opens instead. Only Releases after the first one
-  shipping this feature can be installed via the menu.
-- New "Hilfe" menu with "Über…" showing the app name, installed version, repository link and
+- New setting "Anordnung" in Einstellungen: "Drei Spalten" (default) or "Personen". The layout
+  switches immediately without a restart and is remembered; running syncs and downloads keep going,
+  search and dates are carried over, and a ringing or connected call stays visible with its running
+  duration.
+- "Personen" layout: a sidebar of people sorted by their latest activity (avatar with initials,
+  name, last activity with a coloured icon, duration and time, badge for unseen entries; a person's
+  several numbers appear as one entry), with an accent "+ Kontakt" button and filters that narrow
+  the whole list: search by name or number (typing "0171…" also finds "+49 171…"), "Alle | Neu |
+  Verpasst | AB" ("Verpasst" excludes rejected calls) with a count badge, date chips (Alles / Heute
+  / Gestern / 7 Tage / 30 Tage) plus from/to dates that can stay empty, and a "Personen | Chronik"
+  switch that lists all entries chronologically. "Filter aktiv" with "Alle Filter zurücksetzen"
+  appears when a filter is on; "/" and Ctrl+F focus the search.
+- "Personen": selecting a person shows their history as a chat-style thread, newest at the bottom,
+  below a person header (large avatar, numbers with their type such as "Mobil", default number
+  first, notes, "Telefonbuch" tag, an "Anrufen" button per number, none for anonymous callers). A
+  strip shows "Gesamter Verlauf · n Einträge" or "Gefiltert: … · Filter zurücksetzen" (the thread
+  follows the sidebar's dates); days are separated ("Heute", "Gestern", "Sa., 7. Nov."), incoming
+  and outgoing calls are bubbles, missed and rejected calls coloured pills, voicemails have a round
+  play/pause button, seek track and "Löschen". The status strip at the bottom offers "Sicherung &
+  Import" as a dialog.
+- Unseen entries: missed calls (not rejected ones) and new voicemails are highlighted and counted
+  in both layouts. Opening a person marks everything of theirs as seen and marks their new
+  voicemails as read on the Fritz!Box; playing a voicemail clears its count right away. "Alle als
+  gesehen markieren" clears everything at once. Older versions of the app keep working with the
+  same database.
+- Telefonbuch contacts can be managed where a person is shown, in both layouts: "Bearbeiten" and
+  "Löschen" for a person in the Telefonbuch, "Als Kontakt speichern" for a caller who is not (the
+  form opens with that number filled in). Adding a number to a contact merges that number's
+  history into the person; deleting a contact (after a confirmation) keeps all entries, which are
+  then shown by number. Names update immediately everywhere. Changes stay in the app and don't
+  touch the Fritz!Box's Telefonbuch.
+- While a call is ringing or connected, both layouts show it: a light-green strip under the header
+  bar in "Drei Spalten" ("Verlauf öffnen"), a floating card above the bottom bar in "Personen"
+  ("Öffnen"). It shows a live dot, "Eingehender Anruf" while ringing or "Gespräch läuft" once
+  answered, the caller's name and number and a duration that ticks every second; clicking it opens
+  that person. It disappears when the call ends.
+- Backup and restore ("Sicherung & Import"): "Jetzt sichern …" saves a complete copy of the local
+  data (calls, voicemails, Telefonbuch) to a file you choose (default `anrufverlauf-<date>.sqlite`)
+  while the window stays usable, and shows when the last backup was made and how much it contained.
+  "Wiederherstellen …" refuses files that are not a backup of this app or come from a newer
+  version, and refuses to run while a background task is running; after a confirmation it replaces
+  the local data (older backups are upgraded) and refreshes all lists, including the "gesehen"
+  state. The Telefonbuch import and export and "Von Box importieren …" live there too.
+- New setting "Darstellung" (System, Hell, Dunkel) in Einstellungen, plus a quick "Dunkles Design"
+  / "Helles Design" toggle in the window's menu button. It applies immediately and is remembered;
+  on "System" the app follows the desktop's light/dark switch, also when Qt cannot see it (e.g. the
+  qt6ct platform theme on Hyprland/Sway) by watching the XDG desktop portal's `color-scheme`.
+- "Nach Updates suchen…" in the window's menu checks GitHub for a newer Release (only when
+  triggered) and shows the release notes. "Jetzt aktualisieren" downloads the matching file with a
+  cancellable progress dialog, verifies it against the Release's `SHA256SUMS`, swaps it in place of
+  the running file and offers "Jetzt neu starten" / "Später"; a later check reports "Neustart
+  ausstehend" instead of downloading again. Quitting during the download cancels it. The previous
+  file is kept as `.old` and removed on the next start, together with any leftover `.new` (on
+  Windows with retries while the old process still holds `.old`). When the app cannot update itself
+  (running from source, folder not writable, unsupported OS, no matching file) the reason is shown
+  and the release page opens instead. Only Releases after the first one shipping this feature can
+  be installed this way.
+- "Über…" in the window's menu shows the app name, installed version, repository link and
   Python/Qt versions.
 
 ### Changed
 
-- New look, taken from the UI mockup: one colour scheme for the whole app (light or dark,
-  following the system), the IBM Plex fonts (bundled), and rounded, thin-bordered buttons,
-  inputs and switches. The "Personen" sidebar is redesigned: an accent "+ Kontakt" button,
-  search with an icon, "Personen | Chronik" and "Alle | Neu | Verpasst | AB" switches with a
-  count badge, date chips, and date fields that can stay empty ("tt.mm.jjjj"). Each person
-  shows an avatar with initials, the last activity with a coloured icon and its duration, the
-  time and a badge for unseen entries. "Filter aktiv" and "Alle als gesehen markieren" only
-  appear when they apply. New missed calls are marked in the theme's red, unseen entries in
-  the history get an accent ring instead of an orange frame, and the running call uses the
-  theme's colours.
+- New look, taken from the UI mockup: one colour scheme for the whole app in light and dark, the
+  IBM Plex fonts (bundled), and rounded, thin-bordered buttons, inputs, check boxes and switches.
+  Settings, credentials, contact editing, phonebook picker, update, about and confirmation dialogs
+  use the theme with no hardcoded colours. The incoming-call popup is a ringing card (round phone
+  icon, "Eingehender Anruf", name, number, "Kontakt anzeigen" and "Schließen").
+- The window no longer has a menu bar or status bar. "Drei Spalten" shows a header bar and
+  "Personen" a bottom strip with the connection state to the Fritz!Box (green dot when connected),
+  "Stand HH:MM" of the last sync, an "Aktualisieren" button (also F5) and a menu button with
+  "Einstellungen…", "Zugangsdaten ändern…", "Nach Updates suchen…" and "Über…". Sync results,
+  errors and dial feedback appear there as short messages. The Telefonbuch import and export moved
+  to "Sicherung & Import".
+- "Drei Spalten" replaces the tabs with a navigation column ("Anrufliste", "Anrufbeantworter",
+  "Kontakte", "Sicherung & Import", each with an icon; Ctrl+1…4), round count badges for new
+  missed calls and new voicemails, and "n Einträge lokal gespeichert" at the bottom. Navigation,
+  list and a detail pane on the right share the window edges, separated by thin divider lines;
+  list and detail start at a 1.25 : 1 ratio.
+- "Anrufliste" is made of compact one-line rows (coloured call type icon, unseen dot, name in bold
+  if unseen, number with its number type or "nicht im Telefonbuch", time and duration); live calls
+  appear as rows too. One filter bar replaces the table header controls: search, from/to dates
+  that can stay empty (with a calendar button; typing "15.03.2025" works), "Alle | Eingehend |
+  Ausgehend | Verpasst", "Nach Person gruppieren", "Nur ungesehene" and "Alle als gesehen
+  markieren" (only while there are unseen calls). The filter survives a switch to "Personen" and
+  back.
+- "Nach Person gruppieren" (formerly "Gruppieren") shows one row per Person instead of the pair of
+  contacts and calls tables: avatar, name, "n Einträge · zuletzt <time>", per-call-type counts and
+  an unseen badge. A Person is a Telefonbuch contact with all its numbers, otherwise a single
+  caller; all anonymous callers form one Person.
+- The detail pane of "Drei Spalten" shows the person header, the selected call (type, time,
+  duration, device, line, number) or voicemail (player, the note that playing marks it as read on
+  the Fritz!Box while it stays stored, and "Auf der Fritz!Box löschen", still with confirmation),
+  and "Verlauf mit <Name> (n)" across all of the person's numbers, with "anhören" on voicemails.
+- "Anrufbeantworter" in "Drei Spalten" uses the same rows and filter bar as the call list. The
+  "Abspielen / Anrufen / Gelesen / Löschen" button row and the player bar are gone: playback and
+  deleting are in the detail pane (double-click starts playback), "Anrufen" in the person header.
+  Playing never deletes a message. The Anrufbeantworter shows names from the local Telefonbuch,
+  the same as the call list.
+- "Kontakte" (formerly the "Telefonbuch" tab) lists the local Telefonbuch as rows sorted by name
+  (avatar, name, first number plus "+n", "Telefonbuch" tag), with a search over name and number
+  and a "Neuer Kontakt" button. Editing happens in the detail pane instead of a dialog (number rows
+  with type and remove button, notes, save, cancel, delete with confirmation).
+- "Sicherung & Import" shows its actions as cards ("Sicherung", "Telefonbuch") spanning the list
+  and detail columns.
+- Duplicate numbers in imported Telefonbuch contacts (e.g. a vCard listing the same TEL twice) are
+  no longer stored twice, and Telefonbuch imports (file and Box) are all-or-nothing: if one fails
+  halfway, nothing from it is stored.
+- A file import now skips a contact as a duplicate whenever any Telefonbuch contact has exactly the
+  same numbers. Before, it was imported anyway if two or more contacts had that number set.
+- Caller names are resolved in one place (the Caller directory): the incoming-call popup and the
+  name refresh after syncs and Telefonbuch changes use the same rules.
+- Cancel is available while credentials are being checked.
+- `SyncService.sync_calls()`/`sync_voicemail()` now commit once per full sync instead of once per
+  synced call/voicemail message. Sync is idempotent, so a batch left uncommitted by a hard kill
+  mid-sync is simply re-fetched on the next run.
 - Release pipeline: the build fails if the built version differs from the tag, and every Release
   publishes a `SHA256SUMS` file (also mirrored to Forgejo).
 - The app version is now derived from the git tag (setuptools-scm) instead of `pyproject.toml`;
   the build backend switched from `uv_build` to setuptools. Builds without git metadata get `0.0.0`.
-- Internal: Background tasks accept any app error with a German message (not only Box errors) and
-  can report progress and be cancelled, as groundwork for the app update. No visible change.
 
 ### Fixed
 
-- A live call that ended without ever being answered now shows as "Verpasst" (highlighted
-  like a new missed call) instead of "Eingehend" until the next sync.
-- Credentials entered after cancelling the startup dialog now enable sync, dialing, Box
-  import and Anrufbeantworter actions without a restart.
-- Searching by number now also finds calls that are ringing or in progress (same
-  matching rules as stored calls).
-- Deleting a Telefonbuch contact no longer leaves its name on the call history:
-  the name is cleared (or falls back to the Box Telefonbuch name) right away.
-- Anrufbeantworter and Telefonbuch actions can no longer start while the app is
-  quitting.
+- A live call that ended without ever being answered now shows as "Verpasst" (highlighted like a
+  new missed call) instead of "Eingehend" until the next sync.
+- Credentials entered after cancelling the startup dialog now enable sync, dialing, Box import and
+  Anrufbeantworter actions without a restart.
+- Searching by number now also finds calls that are ringing or in progress (same matching rules as
+  stored calls).
+- Deleting a Telefonbuch contact no longer leaves its name on the call history: the name is cleared
+  (or falls back to the Box Telefonbuch name) right away.
+- Anrufbeantworter and Telefonbuch actions can no longer start while the app is quitting.
 - No message boxes appear while the app is quitting.
-- The settings and Box-import dialogs are freed when closed; a phonebook list that
-  arrives after closing is dropped instead of reaching the hidden dialog.
-
-### Changed
-
-- Sorting now follows what a column shows: Telefonbuch → Nummern sorts by the first
-  displayed number (normalized), Alle Anrufe → Name/Nummer and Kontakte → Name sort by
-  the displayed label, case-insensitive (anonymous rows sort under "Anonym /
-  unterdrückt" instead of jumping to the top), and the contact detail → Nummer column
-  sorts by the normalized number.
-- Duplicate numbers in imported Telefonbuch contacts (e.g. a vCard listing the same TEL
-  twice) are no longer stored twice, and Telefonbuch imports (file and Box) are now
-  all-or-nothing: if one fails halfway, nothing from it is stored.
-- A file import now skips a contact as a duplicate whenever any Telefonbuch contact has
-  exactly the same numbers. Before, it was imported anyway if two or more contacts had
-  that number set.
-- The Anrufbeantworter shows names from the local Telefonbuch, the same as the
-  call list.
-- Caller names are now resolved in one place (the Caller directory): the
-  incoming-call popup and the name refresh after syncs and Telefonbuch changes
-  use the same rules.
-- Cancel is available while credentials are being checked.
-- `SyncService.sync_calls()`/`sync_voicemail()` now commit once per full sync
-  instead of once per synced call/voicemail message. Sync is idempotent and
-  safely re-runnable, so a batch left uncommitted by a hard kill mid-sync is
-  simply re-fetched on the next run.
+- The settings and Box-import dialogs are freed when closed; a phonebook list that arrives after
+  closing is dropped instead of reaching the hidden dialog.
 
 ## [1.0.1] - 2026-07-14
 
