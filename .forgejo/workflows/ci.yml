@@ -1,0 +1,60 @@
+name: CI
+
+# Läuft bei jedem Push auf einen Branch (Tags übernimmt release.yml).
+on:
+  push:
+    branches:
+      - "**"
+
+jobs:
+  checks:
+    # Gleiches Label wie release.yml: node:20-bookworm auf dem arm64-Runner, als root.
+    runs-on: ubuntu-latest
+    env:
+      # actions/checkout kommt mit dem Pfad-Präfix /forgejo nicht zurecht (siehe
+      # release.yml), daher der manuelle Clone unten.
+      FORGEJO_BASE_URL: https://mash.gaja-uranos.de/forgejo
+      UV_VERSION: "0.11.26"
+    steps:
+      - name: Checkout
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q
+          git config http.extraheader "Authorization: token ${TOKEN}"
+          # Volle Historie samt Tags: setuptools-scm leitet die Version daraus ab.
+          git fetch -q --tags "${{ env.FORGEJO_BASE_URL }}/${{ github.repository }}.git" "${{ github.ref }}"
+          git checkout -q "${{ github.sha }}"
+
+      - name: Install system packages
+        # Qt-Bibliotheken für die headless GUI-Tests (wie .sandcastle/Dockerfile);
+        # libpulse0 braucht QtMultimedia.
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends \
+            libgl1 libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libglib2.0-0 libpulse0
+
+      - name: Install uv
+        run: curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" | env UV_INSTALL_DIR=/usr/local/bin sh
+
+      - name: Sync dependencies
+        id: sync
+        run: uv sync --frozen
+
+      # Die vier Prüfungen laufen auch dann, wenn eine vorherige fehlschlägt,
+      # damit ein Lauf alle Probleme auf einmal zeigt.
+      - name: Type check
+        if: always() && steps.sync.outcome == 'success'
+        run: uv run mypy
+
+      - name: Lint
+        if: always() && steps.sync.outcome == 'success'
+        run: uv run ruff check .
+
+      - name: Style
+        if: always() && steps.sync.outcome == 'success'
+        run: uv run ruff format --check .
+
+      - name: Tests
+        if: always() && steps.sync.outcome == 'success'
+        run: uv run pytest

@@ -13,7 +13,12 @@ PySide6 desktop app that syncs an AVM Fritz!Box's call list (TR-064) into local 
 uv run fritz-callhistory   # start the GUI
 uv run pytest              # tests (GUI tests run headless automatically)
 uv run ruff check .        # lint, line-length 100
+uv run ruff format .       # style (CI runs `--check`)
+uv run mypy                # type check (src/)
 ```
+
+CI (`.forgejo/workflows/ci.yml`) runs mypy, ruff check, ruff format --check and pytest on every
+branch push; keep all four green.
 
 ## Read when relevant
 

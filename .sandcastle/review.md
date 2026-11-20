@@ -95,8 +95,10 @@ matter.
 Every fix must keep all feedback loops green before committing:
 
 ```bash
+uv run mypy                # type check (src/)
+uv run ruff check .        # lint, line-length 100; `--fix` for autofixes
+uv run ruff format --check .   # style; if it fails, run: uv run ruff format .
 uv run pytest
-uv run ruff check .   # line-length 100; `uv run ruff check --fix .` for autofixes
 ```
 
 If a fix cannot be made green, revert it (`git checkout -- . && git clean -fd`)

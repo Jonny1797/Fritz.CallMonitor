@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- CI pipeline on Forgejo (`.forgejo/workflows/ci.yml`): every branch push runs the type check
+  (mypy), lint (ruff check), style check (ruff format --check) and the test suite.
 - New setting "Anordnung" in Einstellungen: "Drei Spalten" (default) or "Personen". The layout
   switches immediately without a restart and is remembered; running syncs and downloads keep going,
   search and dates are carried over, and a ringing or connected call stays visible with its running

@@ -103,8 +103,10 @@ reviewers. Instead, say in your final message why each remaining
 ## 4. Feedback loops (all must pass before committing)
 
 ```bash
+uv run mypy                # type check (src/)
+uv run ruff check .        # lint, line-length 100; `--fix` for autofixes
+uv run ruff format --check .   # style; if it fails, run: uv run ruff format .
 uv run pytest
-uv run ruff check .   # line-length 100; `uv run ruff check --fix .` for autofixes
 ```
 
 Never commit with failing tests. If you cannot get them green, do **not**

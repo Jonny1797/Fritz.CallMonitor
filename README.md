@@ -29,11 +29,16 @@ Voraussetzungen auf der Box:
 uv run fritz-callhistory
 ```
 
-## Tests
+## Tests und Prüfungen
 
 ```bash
 uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy
 ```
+
+Die CI (`.forgejo/workflows/ci.yml`) führt alle vier bei jedem Push auf einen Branch aus.
 
 ## Windows-.exe bauen (PyInstaller)
 

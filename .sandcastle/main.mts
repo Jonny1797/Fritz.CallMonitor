@@ -122,7 +122,7 @@ mkdirSync(progressDir, { recursive: true });
 // line for the tool calls between them, and the tail of each feedback-loop run.
 const CHECK_TAIL_LINES = 6;
 // Only where a command starts, so prose in a heredoc or commit message is no match.
-const CHECK_COMMAND = /(^\s*|[;&|(]\s*)uv run (pytest|ruff)(\s|$)/m;
+const CHECK_COMMAND = /(^\s*|[;&|(]\s*)uv run (pytest|ruff|mypy)(\s|$)/m;
 const STATUS = /<status>([\s\S]*?)<\/status>/;
 const checkCalls = new Set<string>();
 const toolCounts = new Map<string, number>();
