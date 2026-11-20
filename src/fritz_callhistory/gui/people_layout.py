@@ -347,7 +347,7 @@ class PeopleLayout(MainLayout):
         self._right.setCurrentWidget(self._thread)
 
     def mark_all_seen(self) -> None:
-        """"Alle als gesehen markieren": verschiebt den globalen Zeitpunkt auf jetzt."""
+        """ "Alle als gesehen markieren": verschiebt den globalen Zeitpunkt auf jetzt."""
         SyncStateRepository(self._conn).set(GLOBAL_SEEN_KEY, datetime.now().isoformat())
         self.reload()
 
@@ -430,9 +430,7 @@ class PeopleLayout(MainLayout):
         labels = {p.key: p.label for p in people(self._conn)}
         for entry in reversed(entries(self._conn, filter=self._filter)):
             what = (
-                "Anrufbeantworter"
-                if entry.call_type is None
-                else call_types.label(entry.call_type)
+                "Anrufbeantworter" if entry.call_type is None else call_types.label(entry.call_type)
             )
             try:
                 when = datetime.fromisoformat(entry.date).strftime("%d.%m.%Y %H:%M")
@@ -487,7 +485,10 @@ class PeopleLayout(MainLayout):
 
     # Live calls: nur die laufende Anzeige (die Chronik zeigt gespeicherte Einträge)
     def on_live_ring(
-        self, connection_id: str, caller_number: str, called_number: str,
+        self,
+        connection_id: str,
+        caller_number: str,
+        called_number: str,
         at: datetime | None = None,
     ) -> None:
         self._live_ids.add(connection_id)

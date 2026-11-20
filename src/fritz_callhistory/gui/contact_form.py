@@ -119,7 +119,9 @@ class ContactForm(QWidget):
         number_edit.setPlaceholderText("Rufnummer")
         number_edit.setMinimumWidth(60)
         type_combo = QComboBox()
-        type_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        type_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
         type_combo.setMinimumContentsLength(5)
         for value in NUMBER_TYPES:
             type_combo.addItem(NUMBER_TYPE_LABELS[value], value)

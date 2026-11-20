@@ -39,7 +39,9 @@ def _normalized_number_or_warn(
     parse_xml/parse_csv/parse_vcard. Normalisiert wird erst im Telefonbuch."""
     _normalized, is_anonymous = normalize_number(raw)
     if is_anonymous:
-        warnings.append(f"Nummer '{raw}' bei Kontakt '{contact_name}' übersprungen (nicht erkennbar).")
+        warnings.append(
+            f"Nummer '{raw}' bei Kontakt '{contact_name}' übersprungen (nicht erkennbar)."
+        )
         return None
     return NumberDraft(raw=raw, type=number_type)
 
@@ -104,7 +106,9 @@ def parse_xml(path: Path) -> ImportResult:
 
 
 def write_xml(
-    path: Path, contacts: list[LocalPhonebookContact], phonebook_name: str = "Fritz Callhistory Export"
+    path: Path,
+    contacts: list[LocalPhonebookContact],
+    phonebook_name: str = "Fritz Callhistory Export",
 ) -> None:
     root = ET.Element("phonebooks")
     phonebook_el = ET.SubElement(root, "phonebook", {"name": phonebook_name})
@@ -146,8 +150,23 @@ _CSV_HEADER = ["contact_id", "display_name", "notes", "number", "number_type"]
 # eines gruppierenden contact_id) - im Unterschied zu _CSV_HEADER, das nur
 # das eigene write_csv()-Exportformat abbildet.
 _THIRDPARTY_CSV_HEADER = [
-    "Private", "Last Name", "First Name", "Company", "Street", "ZIP Code", "City",
-    "E-Mail", "Picture", "Home", "Mobile", "Homezone", "Business", "Other", "Fax", "Sip", "Main",
+    "Private",
+    "Last Name",
+    "First Name",
+    "Company",
+    "Street",
+    "ZIP Code",
+    "City",
+    "E-Mail",
+    "Picture",
+    "Home",
+    "Mobile",
+    "Homezone",
+    "Business",
+    "Other",
+    "Fax",
+    "Sip",
+    "Main",
 ]
 # Geordnete Liste statt dict: legt eine deterministische Spaltenreihenfolge fest
 # für den Fallback "erste nicht-leere Nummer als Name" bei namenlosen Zeilen.
@@ -229,7 +248,9 @@ def _parse_native_csv_rows(rows: list[dict]) -> ImportResult:
             number = _normalized_number_or_warn(raw_number, name, number_type, warnings)
             if number is not None:
                 numbers.append(number)
-        contacts.append(ContactDraft(display_name=name, notes=group["notes"] or None, numbers=numbers))
+        contacts.append(
+            ContactDraft(display_name=name, notes=group["notes"] or None, numbers=numbers)
+        )
     return ImportResult(contacts=contacts, warnings=warnings)
 
 
@@ -284,14 +305,21 @@ def write_csv(path: Path, contacts: list[LocalPhonebookContact]) -> None:
 # --- vCard 3.0 ---
 
 _VCARD_TEL_TYPE_TO_LOCAL = {"CELL": "mobile", "WORK,FAX": "fax_work", "FAX,WORK": "fax_work"}
-_LOCAL_TO_VCARD_TEL_TYPE = {"mobile": "CELL", "work": "WORK", "fax_work": "WORK,FAX", "home": "HOME"}
+_LOCAL_TO_VCARD_TEL_TYPE = {
+    "mobile": "CELL",
+    "work": "WORK",
+    "fax_work": "WORK,FAX",
+    "home": "HOME",
+}
 
 
 def _vcard_number_type(key_part: str) -> str:
     params = {p.upper() for p in key_part.split(";")[1:]}
     types: set[str] = set()
     for param in params:
-        types.update(param.removeprefix("TYPE=").split(",")) if param.startswith("TYPE=") else types.add(param)
+        types.update(param.removeprefix("TYPE=").split(",")) if param.startswith(
+            "TYPE="
+        ) else types.add(param)
     if "CELL" in types:
         return "mobile"
     if "WORK" in types and "FAX" in types:
@@ -348,7 +376,9 @@ def parse_vcard(path: Path) -> ImportResult:
                 number = _normalized_number_or_warn(raw_number, name, number_type, warnings)
                 if number is not None:
                     numbers.append(number)
-            contacts.append(ContactDraft(display_name=name, notes=current["notes"], numbers=numbers))
+            contacts.append(
+                ContactDraft(display_name=name, notes=current["notes"], numbers=numbers)
+            )
             current = None
             continue
         if current is None or ":" not in stripped:

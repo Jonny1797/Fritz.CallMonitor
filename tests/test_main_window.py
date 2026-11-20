@@ -68,7 +68,11 @@ def _make_window(
     config = config or Config(
         address=fritzbox_address or "",
         sync_interval_minutes=auto_sync_interval_minutes or 0,
-        **({} if show_incoming_call_popup is None else {"show_incoming_call_popup": show_incoming_call_popup}),
+        **(
+            {}
+            if show_incoming_call_popup is None
+            else {"show_incoming_call_popup": show_incoming_call_popup}
+        ),
     )
     if gateway is None:
         gateway = FakeGateway(config, handlers=handlers, has_credentials=bool(handlers))
@@ -153,7 +157,9 @@ def test_sync_action_auth_failure_manual_reprompts_and_retries(qtbot, connection
         return_value=QDialog.DialogCode.Accepted,
     )
     new_config = Config(username="admin2")
-    mocker.patch("fritz_callhistory.gui.main_window.CredentialsDialog.save", return_value=new_config)
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.CredentialsDialog.save", return_value=new_config
+    )
     gateway = FakeGateway(handlers={"sync": flaky_sync})
     updated_configs = gateway.applied_configs
 
@@ -214,7 +220,9 @@ def test_open_credentials_dialog_saves_and_updates_credentials_ref(qtbot, connec
         return_value=QDialog.DialogCode.Accepted,
     )
     new_config = Config(username="admin2")
-    mocker.patch("fritz_callhistory.gui.main_window.CredentialsDialog.save", return_value=new_config)
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.CredentialsDialog.save", return_value=new_config
+    )
     gateway = FakeGateway(has_credentials=False)
     updated_configs = gateway.applied_configs
 
@@ -325,9 +333,7 @@ def test_close_while_box_import_running_defers_until_import_finishes(qtbot, conn
     qtbot.addWidget(window)
     window.show()
     window._layout._phonebook_tab.import_from_box([0])
-    qtbot.waitUntil(
-        lambda: window.background_tasks.is_running("box-import"), timeout=2000
-    )
+    qtbot.waitUntil(lambda: window.background_tasks.is_running("box-import"), timeout=2000)
 
     closed = window.close()
 
@@ -373,15 +379,15 @@ def test_close_while_settings_phonebook_list_running_defers_until_finished(
     assert window.background_tasks.is_running("phonebook-list-settings")
 
     release_list.set()
-    qtbot.waitUntil(lambda: not window.background_tasks.is_running("phonebook-list-settings"), timeout=2000)
+    qtbot.waitUntil(
+        lambda: not window.background_tasks.is_running("phonebook-list-settings"), timeout=2000
+    )
     qtbot.wait(50)
 
     assert window.close() is True
 
 
-def test_close_while_phonebook_import_list_running_defers_until_finished(
-    qtbot, connection, mocker
-):
+def test_close_while_phonebook_import_list_running_defers_until_finished(qtbot, connection, mocker):
     # Same bug class as above, but for the second phonebook list task -
     # the one started by _open_phonebook_import_dialog() and held separately as
     # its own key so both dialogs can fetch independently.
@@ -408,7 +414,9 @@ def test_close_while_phonebook_import_list_running_defers_until_finished(
     assert window.background_tasks.is_running("phonebook-list-import")
 
     release_list.set()
-    qtbot.waitUntil(lambda: not window.background_tasks.is_running("phonebook-list-import"), timeout=2000)
+    qtbot.waitUntil(
+        lambda: not window.background_tasks.is_running("phonebook-list-import"), timeout=2000
+    )
     qtbot.wait(50)
 
     assert window.close() is True
@@ -486,9 +494,7 @@ def test_tray_quit_action_defers_while_worker_busy_then_quits(qtbot, connection,
         release_sync.wait(5)
         return (0, 0)
 
-    window = _make_window(
-        connection, sync=slow_sync, config=Config(minimize_to_tray_on_close=True)
-    )
+    window = _make_window(connection, sync=slow_sync, config=Config(minimize_to_tray_on_close=True))
     qtbot.addWidget(window)
     window.show()
     qtbot.waitUntil(lambda: window.background_tasks.is_running("sync"), timeout=2000)
@@ -717,7 +723,8 @@ def test_two_simultaneous_calls_get_independent_popups(qtbot, connection, mocker
 
 def test_open_contact_requested_navigates_to_contact(qtbot, connection, mocker):
     contact_id = LocalPhonebookRepository(connection).create(
-        display_name="Max Mustermann", notes=None,
+        display_name="Max Mustermann",
+        notes=None,
         numbers=[("+49301234567", "+49301234567", "home", True)],
     )
     _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
@@ -983,6 +990,7 @@ def test_phonebook_tab_call_requested_is_wired_to_dial_number(qtbot, connection)
 def test_dial_number_shows_error_on_failure(qtbot, connection, mocker):
     # Der Start-Sync würde sonst die Statusmeldung des Anrufs überschreiben.
     mocker.patch("fritz_callhistory.gui.main_window.QTimer.singleShot")
+
     def failing_dial_fn(number):
         raise FritzBoxConnectionError("Box nicht erreichbar")
 
@@ -1093,7 +1101,9 @@ def test_apply_settings_change_skips_timer_without_sync_fn(qtbot, connection):
     assert window._auto_sync_timer is None
 
 
-def test_open_settings_dialog_without_list_phonebooks_fn_marks_unavailable(qtbot, connection, mocker):
+def test_open_settings_dialog_without_list_phonebooks_fn_marks_unavailable(
+    qtbot, connection, mocker
+):
     mocker.patch(
         "fritz_callhistory.gui.main_window.SettingsDialog.exec",
         return_value=QDialog.DialogCode.Rejected,
@@ -1121,14 +1131,12 @@ def _exec_until(qtbot, condition):
     return fake_exec
 
 
-def test_open_settings_dialog_starts_phonebook_list_worker_when_available(qtbot, connection, mocker):
-    mock_set = mocker.patch(
-        "fritz_callhistory.gui.main_window.SettingsDialog.set_phonebooks"
-    )
+def test_open_settings_dialog_starts_phonebook_list_worker_when_available(
+    qtbot, connection, mocker
+):
+    mock_set = mocker.patch("fritz_callhistory.gui.main_window.SettingsDialog.set_phonebooks")
     # Wie im echten exec(): der Dialog ist offen, bis das Ergebnis da ist.
-    mocker.patch.object(
-        SettingsDialog, "exec", _exec_until(qtbot, lambda: mock_set.called)
-    )
+    mocker.patch.object(SettingsDialog, "exec", _exec_until(qtbot, lambda: mock_set.called))
 
     window = _make_window(connection, list_phonebooks=lambda: [(0, "Telefonbuch")])
     qtbot.addWidget(window)
@@ -1166,9 +1174,7 @@ def test_open_phonebook_import_dialog_starts_phonebook_list_worker_when_availabl
         "fritz_callhistory.gui.main_window.PhonebookPickerDialog.set_phonebooks"
     )
     # Wie im echten exec(): der Dialog ist offen, bis das Ergebnis da ist.
-    mocker.patch.object(
-        PhonebookPickerDialog, "exec", _exec_until(qtbot, lambda: mock_set.called)
-    )
+    mocker.patch.object(PhonebookPickerDialog, "exec", _exec_until(qtbot, lambda: mock_set.called))
 
     window = _make_window(connection, list_phonebooks=lambda: [(0, "Telefonbuch")])
     qtbot.addWidget(window)
@@ -1184,9 +1190,7 @@ def test_phonebook_list_error_marks_dialog_unavailable(qtbot, connection, mocker
         "fritz_callhistory.gui.main_window.SettingsDialog.set_phonebooks_unavailable"
     )
     # Wie im echten exec(): der Dialog ist offen, bis das Ergebnis da ist.
-    mocker.patch.object(
-        SettingsDialog, "exec", _exec_until(qtbot, lambda: mock_unavailable.called)
-    )
+    mocker.patch.object(SettingsDialog, "exec", _exec_until(qtbot, lambda: mock_unavailable.called))
 
     def failing_list():
         raise FritzBoxError("Box nicht erreichbar")
@@ -1225,8 +1229,10 @@ def test_settings_and_import_phonebook_lists_load_independently(qtbot, connectio
     assert window.background_tasks.is_running("phonebook-list-import")
     release.set()
     qtbot.waitUntil(
-        lambda: not window.background_tasks.is_running("phonebook-list-settings")
-        and not window.background_tasks.is_running("phonebook-list-import"),
+        lambda: (
+            not window.background_tasks.is_running("phonebook-list-settings")
+            and not window.background_tasks.is_running("phonebook-list-import")
+        ),
         timeout=2000,
     )
 
@@ -1245,7 +1251,9 @@ def test_closing_dialog_while_phonebook_list_loads_drops_late_result(
     # Ergebnis darf den geschlossenen Dialog nicht mehr erreichen.
     mocker.patch.object(dialog_cls, "exec", return_value=QDialog.DialogCode.Rejected)
     late_results = []
-    mocker.patch.object(dialog_cls, "set_phonebooks", lambda self, books: late_results.append(books))
+    mocker.patch.object(
+        dialog_cls, "set_phonebooks", lambda self, books: late_results.append(books)
+    )
     release = threading.Event()
 
     def slow_list():
@@ -1386,7 +1394,6 @@ def test_settings_change_reaches_gateway_and_restarts_timer(qtbot, connection):
 
     assert gateway.applied_configs == [new_config]
     assert window._auto_sync_timer.interval() == 5 * 60 * 1000
-
 
 
 def test_finished_sync_does_not_restart_auto_sync_countdown(qtbot, connection, mocker):
@@ -1823,7 +1830,9 @@ def test_restart_pending_restart_now_starts_new_file(qtbot, connection, mocker):
 
     _stub_dialogs(mocker, ["Jetzt neu starten"])
     popen = mocker.patch("fritz_callhistory.gui.main_window.subprocess.Popen")
-    window = _update_window(qtbot, connection, mocker, FakeInstallingUpdater(RestartPending("1.2.0")))
+    window = _update_window(
+        qtbot, connection, mocker, FakeInstallingUpdater(RestartPending("1.2.0"))
+    )
 
     _run_check(qtbot, window)
 
@@ -1833,11 +1842,20 @@ def test_restart_pending_restart_now_starts_new_file(qtbot, connection, mocker):
 def test_people_layout_lists_people_by_last_activity(qtbot, connection):
     contacts = ContactRepository(connection)
     calls = CallRepository(connection)
-    for number, date in (("+49301111111", "2026-06-01T10:00:00"), ("+49302222222", "2026-06-02T10:00:00")):
+    for number, date in (
+        ("+49301111111", "2026-06-01T10:00:00"),
+        ("+49302222222", "2026-06-02T10:00:00"),
+    ):
         calls.insert(
-            contact_id=contacts.upsert(number), call_type=1, caller_number=number,
-            called_number=None, port=None, device=None, call_date=date,
-            duration_seconds=1, raw_name=None,
+            contact_id=contacts.upsert(number),
+            call_type=1,
+            caller_number=number,
+            called_number=None,
+            port=None,
+            device=None,
+            call_date=date,
+            duration_seconds=1,
+            raw_name=None,
         )
 
     window = _make_window(connection, config=Config(layout="people"))
@@ -1906,29 +1924,46 @@ def _people_window(qtbot, connection, **gateway_kwargs):
 
 
 def _buttons(widget, text):
-    return [b for b in widget.findChildren(QPushButton) if b.text() == text and b.isVisibleTo(widget)]
+    return [
+        b for b in widget.findChildren(QPushButton) if b.text() == text and b.isVisibleTo(widget)
+    ]
 
 
 def _store_call(connection, number, date, call_type=1):
     CallRepository(connection).insert(
-        contact_id=ContactRepository(connection).upsert(number), call_type=call_type,
-        caller_number=number, called_number=None, port=None, device=None,
-        call_date=date, duration_seconds=65, raw_name=None,
+        contact_id=ContactRepository(connection).upsert(number),
+        call_type=call_type,
+        caller_number=number,
+        called_number=None,
+        port=None,
+        device=None,
+        call_date=date,
+        duration_seconds=65,
+        raw_name=None,
     )
 
 
 def _store_voicemail(connection, number, date):
     VoicemailRepository(connection).insert_or_update(
-        tam_index=0, box_path=f"/p/{date}", caller_number=number, called_number=None,
-        message_date=date, duration_seconds=5, raw_name=None, is_new=True,
+        tam_index=0,
+        box_path=f"/p/{date}",
+        caller_number=number,
+        called_number=None,
+        message_date=date,
+        duration_seconds=5,
+        raw_name=None,
+        is_new=True,
     )
 
 
 def test_people_thread_dials_chosen_number_of_contact(qtbot, connection):
     contact_id = LocalPhonebookRepository(connection).create(
-        display_name="Anna", notes=None,
-        numbers=[("+491761111111", "+491761111111", "mobile", True),
-                 ("+49301234567", "+49301234567", "home", False)],
+        display_name="Anna",
+        notes=None,
+        numbers=[
+            ("+491761111111", "+491761111111", "mobile", True),
+            ("+49301234567", "+49301234567", "home", False),
+        ],
     )
     _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
     CallerDirectory.for_connection(connection).refresh_names()
@@ -2087,9 +2122,12 @@ def _classic_window(qtbot, connection):
 
 def _contact_with_two_numbers(connection):
     contact_id = LocalPhonebookRepository(connection).create(
-        display_name="Anna", notes="Nachbarin",
-        numbers=[("+491761111111", "+491761111111", "mobile", True),
-                 ("+49301234567", "+49301234567", "home", False)],
+        display_name="Anna",
+        notes="Nachbarin",
+        numbers=[
+            ("+491761111111", "+491761111111", "mobile", True),
+            ("+49301234567", "+49301234567", "home", False),
+        ],
     )
     CallerDirectory.for_connection(connection).refresh_names()
     return contact_id
@@ -2217,7 +2255,6 @@ def test_classic_section_four_is_backup_placeholder_and_ctrl_4_switches(qtbot, c
 
 
 # --- Unseen (beide Anordnungen) ---
-
 
 
 def _seen_baseline(connection):
@@ -2395,9 +2432,7 @@ def test_running_call_click_opens_person(qtbot, connection, layout):
         qtbot.mouseClick(window._layout._running_call, Qt.MouseButton.LeftButton)
 
     assert blocker.args == [f"c{contact_id}"]
-    thread = (
-        window._layout._thread if layout == "people" else window._layout._detail
-    )
+    thread = window._layout._thread if layout == "people" else window._layout._detail
     assert thread.person_key == f"c{contact_id}"
 
 
@@ -2487,7 +2522,8 @@ def test_save_unknown_caller_as_contact_moves_entries_under_new_person(
 @pytest.mark.parametrize("layout", ["classic", "people"])
 def test_adding_number_to_contact_merges_that_numbers_history(qtbot, connection, mocker, layout):
     contact_id = LocalPhonebookRepository(connection).create(
-        display_name="Anna", notes=None,
+        display_name="Anna",
+        notes=None,
         numbers=[("+491761111111", "+491761111111", "mobile", False)],
     )
     CallerDirectory.for_connection(connection).refresh_names()
@@ -2508,7 +2544,8 @@ def test_adding_number_to_contact_merges_that_numbers_history(qtbot, connection,
 @pytest.mark.parametrize("layout", ["classic", "people"])
 def test_deleting_contact_keeps_entries_as_callers(qtbot, connection, mocker, layout):
     contact_id = LocalPhonebookRepository(connection).create(
-        display_name="Anna", notes=None,
+        display_name="Anna",
+        notes=None,
         numbers=[("+49301234567", "+49301234567", "home", False)],
     )
     CallerDirectory.for_connection(connection).refresh_names()
@@ -2590,7 +2627,8 @@ def test_backup_then_restore_round_trip(qtbot, tmp_path, mocker, layout):
     _store_call(connection, "+491761111111", "2026-06-01T10:00:00")
     _store_voicemail(connection, "+491761111111", "2026-06-01T11:00:00")
     LocalPhonebookRepository(connection).create(
-        display_name="Anna", notes=None,
+        display_name="Anna",
+        notes=None,
         numbers=[("+491761111111", "+491761111111", "mobile", True)],
     )
     backup_file = tmp_path / "sicherung.sqlite"
@@ -2603,7 +2641,10 @@ def test_backup_then_restore_round_trip(qtbot, tmp_path, mocker, layout):
 
     qtbot.waitUntil(lambda: "Sicherung gespeichert" in window._layout.message(), timeout=3000)
     assert backup_file.exists()
-    assert "1 Anrufe, 1 Nachrichten, 1 Kontakte" in window._layout._backup_panel.last_backup_label.text()
+    assert (
+        "1 Anrufe, 1 Nachrichten, 1 Kontakte"
+        in window._layout._backup_panel.last_backup_label.text()
+    )
 
     # Danach ändert sich der Bestand; Wiederherstellen bringt den alten Stand zurück.
     _store_call(connection, "+49301234567", "2026-06-02T10:00:00")
@@ -2637,7 +2678,8 @@ def test_restore_reloads_contacts_section_in_classic(qtbot, tmp_path, mocker):
     qtbot.waitUntil(lambda: backup_file.exists(), timeout=3000)
     qtbot.waitUntil(lambda: not window.background_tasks.is_running("backup"), timeout=3000)
     LocalPhonebookRepository(connection).create(
-        display_name="Anna", notes=None,
+        display_name="Anna",
+        notes=None,
         numbers=[("+491761111111", "+491761111111", "mobile", True)],
     )
     phonebook = window._layout._phonebook_tab
@@ -2779,7 +2821,9 @@ def test_classic_filter_state_survives_switch_to_people_and_back(qtbot, connecti
     _store_call(connection, "+49301234567", "2026-06-01T10:00:00", call_type=2)
     window, _gateway = _classic_window(qtbot, connection)
     bar = window._layout._calls_tab.all_calls_view.filter_bar
-    bar.set_state(search="301", date_from=date(2026, 5, 1), date_to=date(2026, 6, 30), kind="missed")
+    bar.set_state(
+        search="301", date_from=date(2026, 5, 1), date_to=date(2026, 6, 30), kind="missed"
+    )
 
     window._apply_settings_change(Config(layout="people"))
     people_state = window._layout.filter_state()

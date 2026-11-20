@@ -19,9 +19,12 @@ def _texts(widget):
 
 def _anna(connection):
     contact_id = LocalPhonebookRepository(connection).create(
-        display_name="Anna", notes="Nachbarin",
-        numbers=[("+491761111111", "+491761111111", "mobile", True),
-                 ("+49301234567", "+49301234567", "home", False)],
+        display_name="Anna",
+        notes="Nachbarin",
+        numbers=[
+            ("+491761111111", "+491761111111", "mobile", True),
+            ("+49301234567", "+49301234567", "home", False),
+        ],
     )
     CallerDirectory.for_connection(connection).refresh_names()
     return contact_id
@@ -47,9 +50,7 @@ def test_calls_become_bubbles_on_their_side_and_pills(qtbot, connection):
     assert "Anruf angenommen" not in " ".join(_texts(thread))
 
 
-def test_bubble_meta_has_duration_time_and_number_type_for_multi_number_contact(
-    qtbot, connection
-):
+def test_bubble_meta_has_duration_time_and_number_type_for_multi_number_contact(qtbot, connection):
     contact_id = _anna(connection)
     _store_call(connection, "+49301234567", "2026-06-01T10:00:00", call_type=1)
     window, _gateway = _people_window(qtbot, connection)

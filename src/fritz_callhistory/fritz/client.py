@@ -102,8 +102,7 @@ def _translate_errors(permission_message: str | None = None) -> Callable[[Callab
 
 
 _VOICEMAIL_PERMISSION_MESSAGE = (
-    "Fehlendes Fritz!Box-Benutzerrecht: 'Sprachnachrichten, Fax, "
-    "Anrufliste und FRITZ!App Fon'"
+    "Fehlendes Fritz!Box-Benutzerrecht: 'Sprachnachrichten, Fax, Anrufliste und FRITZ!App Fon'"
 )
 
 

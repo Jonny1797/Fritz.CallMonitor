@@ -284,7 +284,9 @@ class PhonebookTab(QWidget):
 
         contacts = self._telefonbuch.all_contacts()
         writer(path, contacts)
-        QMessageBox.information(self, "Export abgeschlossen", f"{len(contacts)} Kontakt(e) exportiert.")
+        QMessageBox.information(
+            self, "Export abgeschlossen", f"{len(contacts)} Kontakt(e) exportiert."
+        )
 
     def import_from_box(self, phonebook_ids: list[int]) -> None:
         """*phonebook_ids* kommt aus MainWindow._open_phonebook_import_dialog()'s
@@ -306,7 +308,9 @@ class PhonebookTab(QWidget):
     def _on_import_from_box_finished(self, imported: object) -> None:
         self.import_from_box_availability_changed.emit(self.can_import_from_box)
         QMessageBox.information(
-            self, "Import abgeschlossen", f"{imported} Kontakt(e) von der Box importiert/aktualisiert."
+            self,
+            "Import abgeschlossen",
+            f"{imported} Kontakt(e) von der Box importiert/aktualisiert.",
         )
         self._after_local_change()
 

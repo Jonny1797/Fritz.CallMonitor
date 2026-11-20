@@ -58,7 +58,9 @@ class PersonRowDelegate(QStyledItemDelegate):
         if selected or hover:
             painter.fillRect(rect, theme.color("surface"))
         if selected:
-            painter.fillRect(QRectF(rect.left(), rect.top(), 3, rect.height()), theme.color("accent"))
+            painter.fillRect(
+                QRectF(rect.left(), rect.top(), 3, rect.height()), theme.color("accent")
+            )
         painter.setPen(QPen(theme.color("line"), 1))
         y = rect.bottom() + 0.5
         painter.drawLine(QPointF(rect.left(), y), QPointF(rect.right() + 1, y))

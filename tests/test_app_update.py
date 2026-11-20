@@ -118,9 +118,7 @@ def test_fallback_when_folder_not_writable(tmp_path):
     folder.mkdir()
     folder.chmod(0o555)
     try:
-        updater = AppUpdater(
-            FakeSource(), "1.1.0", folder / "app", frozen=True, platform="linux"
-        )
+        updater = AppUpdater(FakeSource(), "1.1.0", folder / "app", frozen=True, platform="linux")
         result = updater.check()
     finally:
         folder.chmod(0o755)

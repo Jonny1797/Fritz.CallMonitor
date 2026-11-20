@@ -112,8 +112,13 @@ class CallFilterBar(QWidget):
         only_unseen: bool = False,
     ) -> None:
         """Übernimmt den Zustand ohne Signale; die Liste lädt danach selbst neu."""
-        for widget in (self.search_edit, self.from_edit, self.to_edit, self.kind_seg,
-                       self.unseen_check):
+        for widget in (
+            self.search_edit,
+            self.from_edit,
+            self.to_edit,
+            self.kind_seg,
+            self.unseen_check,
+        ):
             widget.blockSignals(True)
         try:
             if search is not None:
@@ -123,11 +128,16 @@ class CallFilterBar(QWidget):
             self.kind_seg.set_value(kind)
             self.unseen_check.setChecked(only_unseen)
         finally:
-            for widget in (self.search_edit, self.from_edit, self.to_edit, self.kind_seg,
-                           self.unseen_check):
+            for widget in (
+                self.search_edit,
+                self.from_edit,
+                self.to_edit,
+                self.kind_seg,
+                self.unseen_check,
+            ):
                 widget.blockSignals(False)
         self.search_timer.stop()
 
     def set_unseen_available(self, available: bool) -> None:
-        """"Alle als gesehen markieren" nur zeigen, solange es Ungesehene gibt."""
+        """ "Alle als gesehen markieren" nur zeigen, solange es Ungesehene gibt."""
         self.mark_seen_button.setVisible(available)

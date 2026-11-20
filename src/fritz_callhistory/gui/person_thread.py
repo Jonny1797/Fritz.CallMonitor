@@ -166,8 +166,13 @@ class PersonThread(QWidget):
     def _mark_person_seen(self, person_key: str) -> None:
         """Öffnen einer Person: "gesehen bis" jetzt; neue Nachrichten auch auf der Box gelesen."""
         mark_person_opened(
-            self._conn, person_key, self._background_tasks, self._gateway, self,
-            self._on_marked_read, self.status_label.setText,
+            self._conn,
+            person_key,
+            self._background_tasks,
+            self._gateway,
+            self,
+            self._on_marked_read,
+            self.status_label.setText,
         )
         self.person_seen.emit()
 

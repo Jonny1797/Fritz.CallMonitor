@@ -70,7 +70,6 @@ _SHUTDOWN_FAILSAFE_MS = 30_000
 _MAX_SECTIONS = 4
 
 
-
 @dataclass
 class _ActiveCall:
     """Ein laufender Live-Anruf, wie das Fenster ihn sich merkt, um ihn nach einem Wechsel
@@ -182,7 +181,9 @@ class MainWindow(QMainWindow):
         self._dial_selected_shortcut = QShortcut(QKeySequence("Ctrl+D"), self)
         self._dial_selected_shortcut.activated.connect(self._dial_selected)
 
-        self._section_shortcuts = [QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self) for i in range(_MAX_SECTIONS)]
+        self._section_shortcuts = [
+            QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self) for i in range(_MAX_SECTIONS)
+        ]
         for i, shortcut in enumerate(self._section_shortcuts):
             shortcut.activated.connect(lambda index=i: self._layout.show_section(index))
 
@@ -317,9 +318,7 @@ class MainWindow(QMainWindow):
 
     def _replay_live_calls(self, layout: MainLayout) -> None:
         for connection_id, call in self._active_calls.items():
-            layout.on_live_ring(
-                connection_id, call.caller_number, call.called_number, call.rang_at
-            )
+            layout.on_live_ring(connection_id, call.caller_number, call.called_number, call.rang_at)
             if call.connected_at is not None:
                 layout.on_live_connected(connection_id, call.connected_at)
 
@@ -365,8 +364,11 @@ class MainWindow(QMainWindow):
         if screen is not None:
             geometry = screen.availableGeometry()
             x = geometry.right() - popup.width() - margin
-            y = geometry.bottom() - popup.height() - margin - stack_index * (
-                popup.height() + margin
+            y = (
+                geometry.bottom()
+                - popup.height()
+                - margin
+                - stack_index * (popup.height() + margin)
             )
             popup.move(x, y)
         popup.show()
@@ -414,9 +416,7 @@ class MainWindow(QMainWindow):
         # eingeleitet hat) nicht mehr erwartet.
         if self.background_tasks.is_quitting or not self._gateway.has_credentials:
             if not self.background_tasks.is_quitting:
-                self._show_status(
-                    "Anrufen nicht verfügbar (keine Zugangsdaten hinterlegt)", 5000
-                )
+                self._show_status("Anrufen nicht verfügbar (keine Zugangsdaten hinterlegt)", 5000)
             return
         if self.background_tasks.is_running("dial"):
             self._show_status("Es läuft bereits ein Anruf-Versuch …", 5000)
@@ -457,7 +457,9 @@ class MainWindow(QMainWindow):
 
     def _build_layout(self, name: str) -> MainLayout:
         if name == "people":
-            layout: MainLayout = PeopleLayout(self._connection, self.background_tasks, self._gateway)
+            layout: MainLayout = PeopleLayout(
+                self._connection, self.background_tasks, self._gateway
+            )
         else:
             layout = ClassicLayout(self._connection, self.background_tasks, self._gateway)
         layout.call_requested.connect(self._dial_number)
@@ -642,16 +644,13 @@ class MainWindow(QMainWindow):
         self._set_connection_state(CONNECTION_ERROR)
         self._refresh_credentials_state()
         if not self._last_sync_user_initiated and self._sync_auth_declined:
-            self._show_status(
-                f"Sync fehlgeschlagen: Zugangsdaten prüfen ({message})", 8000
-            )
+            self._show_status(f"Sync fehlgeschlagen: Zugangsdaten prüfen ({message})", 8000)
             return
 
         QMessageBox.warning(
             self,
             "Anmeldung fehlgeschlagen",
-            "Benutzername oder Passwort für die Fritz!Box sind falsch. "
-            "Bitte Zugangsdaten prüfen.",
+            "Benutzername oder Passwort für die Fritz!Box sind falsch. Bitte Zugangsdaten prüfen.",
         )
         if self._show_credentials_dialog():
             self._sync_auth_declined = False
@@ -761,9 +760,7 @@ class MainWindow(QMainWindow):
         if self.background_tasks.is_quitting:
             return
         if self.background_tasks.is_running("app-update-install"):
-            self._show_status(
-                "Sicherung nicht möglich, solange ein Update installiert wird.", 5000
-            )
+            self._show_status("Sicherung nicht möglich, solange ein Update installiert wird.", 5000)
             return
         if self.background_tasks.is_running("backup"):
             self._show_status("Es läuft bereits eine Sicherung …", 5000)

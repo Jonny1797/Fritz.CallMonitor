@@ -136,4 +136,3 @@ class ContactEditor(QWidget):
         CallerDirectory.for_connection(self._conn).refresh_names()
         self._contact_id = None
         self.deleted.emit(f"n{numbers[0]}" if numbers else "")
-

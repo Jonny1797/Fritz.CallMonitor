@@ -216,7 +216,9 @@ class AppUpdater:
         except OSError as exc:
             raise UpdateError(f"Download fehlgeschlagen: {exc.strerror or exc}") from exc
         except http.client.HTTPException as exc:  # z. B. IncompleteRead bei Verbindungsabbruch
-            raise UpdateError("Download fehlgeschlagen: Die Verbindung wurde unterbrochen.") from exc
+            raise UpdateError(
+                "Download fehlgeschlagen: Die Verbindung wurde unterbrochen."
+            ) from exc
         on_progress(100)
         return sha.hexdigest()
 

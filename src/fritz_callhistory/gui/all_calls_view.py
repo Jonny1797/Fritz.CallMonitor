@@ -279,7 +279,10 @@ class AllCallsView(QWidget):
     # Live-Anrufe ---------------------------------------------------------------------
 
     def on_live_ring(
-        self, connection_id: str, caller_number: str, called_number: str,
+        self,
+        connection_id: str,
+        caller_number: str,
+        called_number: str,
         at: datetime | None = None,
     ) -> None:
         identity = self._caller_directory.register(caller_number)

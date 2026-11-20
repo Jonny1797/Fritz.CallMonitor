@@ -200,9 +200,12 @@ def test_import_file_failing_midway_stores_nothing(telefonbuch, mocker):
 
 
 def test_box_import_creates_new_contact_with_box_id(telefonbuch):
-    assert telefonbuch.import_box_contacts(
-        [_draft("Max", ("0171 2345678", "mobile"), box_uniqueid="7")]
-    ) == 1
+    assert (
+        telefonbuch.import_box_contacts(
+            [_draft("Max", ("0171 2345678", "mobile"), box_uniqueid="7")]
+        )
+        == 1
+    )
 
     (contact,) = telefonbuch.list()
     assert (contact.display_name, contact.box_uniqueid) == ("Max", "7")
@@ -219,9 +222,7 @@ def test_box_reimport_keeps_notes_and_default_while_number_is_still_on_box(telef
         ],
         box_uniqueid="7",
     )
-    drafts = [
-        _draft("Neu", ("0171 2345678", "mobile"), ("030 1234567", "home"), box_uniqueid="7")
-    ]
+    drafts = [_draft("Neu", ("0171 2345678", "mobile"), ("030 1234567", "home"), box_uniqueid="7")]
 
     telefonbuch.import_box_contacts(drafts)
     telefonbuch.import_box_contacts(drafts)

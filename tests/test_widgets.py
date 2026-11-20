@@ -54,8 +54,11 @@ def test_empty_date_edit_steps_to_today_not_2000(qtbot):
 
 @pytest.mark.parametrize(
     "typed, expected",
-    [("15032025", date(2025, 3, 15)), ("15.03.2025", date(2025, 3, 15)),
-     ("5.3.2025", date(2025, 3, 5))],
+    [
+        ("15032025", date(2025, 3, 15)),
+        ("15.03.2025", date(2025, 3, 15)),
+        ("5.3.2025", date(2025, 3, 5)),
+    ],
 )
 def test_typing_into_empty_date_edit(qtbot, typed, expected):
     edit = optional_date_edit()
@@ -77,8 +80,8 @@ def test_date_edit_is_as_tall_as_a_line_edit(qtbot):
 
 def test_date_edit_drop_down_shows_calendar_icon():
     sheet = theme.stylesheet()
-    arrow = sheet[sheet.index("QDateEdit::down-arrow"):]
-    path = arrow[arrow.index("url(") + 4:arrow.index(")")]
+    arrow = sheet[sheet.index("QDateEdit::down-arrow") :]
+    path = arrow[arrow.index("url(") + 4 : arrow.index(")")]
 
     assert "calendar" in path
     assert Path(path).is_file()

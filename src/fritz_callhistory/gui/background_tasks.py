@@ -154,11 +154,7 @@ class BackgroundTasks(QObject):
             self._failsafe.start()
 
     def _on_progress(self, task: _Task, value: object) -> None:
-        if (
-            task.on_progress is not None
-            and not self._quitting
-            and shiboken6.isValid(task.context)
-        ):
+        if task.on_progress is not None and not self._quitting and shiboken6.isValid(task.context):
             task.on_progress(value)
 
     def _on_thread_finished(self, task: _Task) -> None:

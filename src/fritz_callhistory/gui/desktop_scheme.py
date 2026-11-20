@@ -84,7 +84,11 @@ class PortalSchemeWatcher(QObject):
             # Der Slot nimmt die ganze Nachricht: eine Signatur mit QDBusVariant lässt
             # sich aus PySide heraus nicht verbinden.
             self.connected = bus.connect(
-                _SERVICE, _PATH, _INTERFACE, "SettingChanged", self,
+                _SERVICE,
+                _PATH,
+                _INTERFACE,
+                "SettingChanged",
+                self,
                 SLOT("_on_setting_changed(QDBusMessage)"),
             )
 

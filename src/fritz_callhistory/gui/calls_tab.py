@@ -120,7 +120,10 @@ class CallsTab(QWidget):
         self.reload_people()
 
     def on_live_ring(
-        self, connection_id: str, caller_number: str, called_number: str,
+        self,
+        connection_id: str,
+        caller_number: str,
+        called_number: str,
         at: datetime | None = None,
     ) -> None:
         self.all_calls_view.on_live_ring(connection_id, caller_number, called_number, at)

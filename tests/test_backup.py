@@ -24,13 +24,25 @@ from datetime import date
 def _fill(conn):
     contact_id = ContactRepository(conn).upsert("+491711111111")
     CallRepository(conn).insert(
-        contact_id=contact_id, call_type=1, caller_number="+491711111111",
-        called_number=None, port=None, device="Telefon", call_date="2026-06-01T10:00:00",
-        duration_seconds=60, raw_name=None,
+        contact_id=contact_id,
+        call_type=1,
+        caller_number="+491711111111",
+        called_number=None,
+        port=None,
+        device="Telefon",
+        call_date="2026-06-01T10:00:00",
+        duration_seconds=60,
+        raw_name=None,
     )
     VoicemailRepository(conn).insert_or_update(
-        tam_index=0, box_path="/p", caller_number="+491711111111", called_number=None,
-        message_date="2026-06-01T11:00:00", duration_seconds=4, raw_name=None, is_new=True,
+        tam_index=0,
+        box_path="/p",
+        caller_number="+491711111111",
+        called_number=None,
+        message_date="2026-06-01T11:00:00",
+        duration_seconds=4,
+        raw_name=None,
+        is_new=True,
     )
     Telefonbuch(conn).create(
         ContactDraft("Anna", "Notiz", [NumberDraft("+491711111111", "mobile", True)])
