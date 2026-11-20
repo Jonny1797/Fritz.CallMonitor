@@ -35,6 +35,8 @@ _CONNECTION_TEXT = {
 
 
 class ChromeBar(QFrame):
+    message_label: QLabel  # vor der Zuweisung schon in einem Lambda benutzt
+
     def __init__(self, *, header: bool, parent: QWidget | None = None) -> None:
         """header=True: Kopfleiste mit Marke; sonst die Statusleiste von "Personen"."""
         super().__init__(parent)

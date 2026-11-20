@@ -466,6 +466,7 @@ class LocalPhonebookRepository:
             (display_name, notes, box_uniqueid, now, now),
         )
         contact_id = cursor.lastrowid
+        assert contact_id is not None  # nach einem INSERT immer gesetzt
         self._insert_numbers(contact_id, numbers)
         if commit:
             self._conn.commit()

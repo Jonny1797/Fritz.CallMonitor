@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 from fritz_callhistory import config as config_module
 from fritz_callhistory.config import Config
 from fritz_callhistory.db.repository import ContactRepository, SyncStateRepository
-from fritz_callhistory.fritz.exceptions import FritzBoxAuthError, FritzBoxError
+from fritz_callhistory.fritz.exceptions import FritzBoxAuthError
 from fritz_callhistory.app_update import (
     AppUpdater,
     ReleaseAvailable,
@@ -79,6 +79,13 @@ class _ActiveCall:
     called_number: str
     rang_at: datetime
     connected_at: datetime | None = None
+
+
+def _qapp() -> QApplication:
+    """Die laufende QApplication (das Hauptfenster existiert nie ohne sie)."""
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    return app
 
 
 class MainWindow(QMainWindow):
@@ -499,17 +506,17 @@ class MainWindow(QMainWindow):
 
     def _apply_appearance(self) -> None:
         """Wendet die Darstellung (System/Hell/Dunkel) der Config sofort an."""
-        app = QApplication.instance()
+        app = _qapp()
         theme.apply_theme(app, dark=theme.resolve_dark(self._config.appearance, app))
 
     def _on_color_scheme_changed(self, scheme: Qt.ColorScheme) -> None:
         """Der Desktop wechselt hell/dunkel: nur bei "System" mitziehen."""
         if self._config.appearance == "system":
-            theme.apply_theme(QApplication.instance(), dark=desktop_scheme.scheme_is_dark(scheme))
+            theme.apply_theme(_qapp(), dark=desktop_scheme.scheme_is_dark(scheme))
 
     def _on_portal_scheme_changed(self, dark: bool) -> None:
         """Wechsel laut Portal: zählt nur, solange Qt selbst kein Farbschema kennt."""
-        app = QApplication.instance()
+        app = _qapp()
         if (
             self._config.appearance == "system"
             and app.styleHints().colorScheme() == Qt.ColorScheme.Unknown
@@ -608,7 +615,7 @@ class MainWindow(QMainWindow):
             self._layout.set_syncing(True)
             self._show_status("Synchronisiere mit der Fritz!Box …")
 
-    def _on_sync_error(self, exc: FritzBoxError) -> None:
+    def _on_sync_error(self, exc: AppError) -> None:
         # Login-Fehler separat, damit gezielt zur erneuten Eingabe aufgefordert wird.
         if isinstance(exc, FritzBoxAuthError):
             self._on_sync_auth_failed(str(exc))
@@ -724,7 +731,7 @@ class MainWindow(QMainWindow):
             on_success,
             on_error,
             key="app-update-install",
-            on_progress=lambda value: dialog.setValue(int(value)),  # type: ignore[arg-type]
+            on_progress=lambda value: dialog.setValue(int(value)),
             cancel=handle,
         )
         if started:

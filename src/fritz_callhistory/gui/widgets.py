@@ -4,7 +4,7 @@ Zähler-Badge, umbrechende Zeile (für Chips) und ein Datumsfeld, das leer sein 
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Any, cast
 
 from PySide6.QtCore import QDate, QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QFont, QFontMetrics, QKeyEvent, QPainter, QPainterPath, QPen
@@ -92,7 +92,7 @@ class SegmentedControl(QWidget):
         metrics = QFontMetrics(theme.sans_font(14, QFont.Weight.DemiBold))
         widths = []
         for i, (label, _v) in enumerate(self._options):
-            width = metrics.horizontalAdvance(label) + 2 * _SEG_PAD_X
+            width: float = metrics.horizontalAdvance(label) + 2 * _SEG_PAD_X
             if self._badges.get(i):
                 width += 5 + badge_width(str(self._badges[i]))
             widths.append(width)
@@ -350,7 +350,7 @@ def optional_date_edit() -> QDateEdit:
 
 
 def date_value(edit: QDateEdit) -> date | None:
-    return None if edit.date() == _EMPTY_DATE else edit.date().toPython()
+    return None if edit.date() == _EMPTY_DATE else cast(date, edit.date().toPython())
 
 
 def set_date_value(edit: QDateEdit, value: date | None) -> None:

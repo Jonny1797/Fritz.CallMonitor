@@ -30,8 +30,10 @@ class ContactActions:
 
     def edit(self, person_key: str | None) -> str | None:
         contact_id = contact_id_of(person_key)
+        if contact_id is None:
+            return None
         telefonbuch = Telefonbuch(self._conn)
-        existing = telefonbuch.get(contact_id) if contact_id is not None else None
+        existing = telefonbuch.get(contact_id)
         if existing is None:
             return None
         dialog = ContactEditDialog(existing=existing, parent=self._parent)
@@ -53,8 +55,10 @@ class ContactActions:
 
     def delete(self, person_key: str | None) -> str | None:
         contact_id = contact_id_of(person_key)
+        if contact_id is None:
+            return None
         telefonbuch = Telefonbuch(self._conn)
-        contact = telefonbuch.get(contact_id) if contact_id is not None else None
+        contact = telefonbuch.get(contact_id)
         if contact is None:
             return None
         answer = QMessageBox.question(

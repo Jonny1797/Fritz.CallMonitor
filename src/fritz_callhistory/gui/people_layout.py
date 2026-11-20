@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -74,6 +74,7 @@ _QUICK_RANGES = [
 
 class PeopleLayout(MainLayout):
     section_count = 0
+    chrome: ChromeBar  # hier immer vorhanden
 
     def __init__(
         self,
@@ -294,7 +295,7 @@ class PeopleLayout(MainLayout):
                 set_date_value(self.from_edit, None)
                 set_date_value(self.to_edit, None)
             else:
-                start = today - timedelta(days=1 if value == "yesterday" else value)
+                start = today - timedelta(days=1 if value == "yesterday" else cast(int, value))
                 end = start if value == "yesterday" or value == 0 else today
                 set_date_value(self.from_edit, start)
                 set_date_value(self.to_edit, end)
@@ -478,7 +479,7 @@ class PeopleLayout(MainLayout):
                 return
         # Nicht in der Liste (noch ohne Einträge oder weggefiltert): Verlauf trotzdem öffnen.
         self._people_list.blockSignals(True)
-        self._people_list.setCurrentItem(None)
+        self._people_list.setCurrentRow(-1)
         self._people_list.blockSignals(False)
         self._thread.show_person(person_key)
         self._right.setCurrentWidget(self._thread)

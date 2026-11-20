@@ -99,7 +99,7 @@ class CallPanel(QFrame):
                 kind, label = kind_of(call.ended_call_type), call_types.label(call.ended_call_type)
             else:
                 kind, label = "in", _LIVE_LABELS[call.state]
-            number = call.caller_number
+            number: str | None = call.caller_number
             duration = None
         else:
             kind, label = kind_of(call.call_type), kind_label(call.call_type)
@@ -321,7 +321,7 @@ class DetailPane(QWidget):
     def show_call(self, call: CallWithContact | LiveCall) -> None:
         self._pages.setCurrentIndex(0)
         if isinstance(call, LiveCall):
-            number = call.caller_number
+            number: str | None = call.caller_number
         else:
             number = call_types.counterparty_number(
                 call.call_type, call.caller_number, call.called_number

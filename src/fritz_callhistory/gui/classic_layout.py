@@ -143,7 +143,7 @@ class ClassicLayout(MainLayout):
         for entries in self._stack.findChildren(QListWidget):
             entries.blockSignals(True)
             try:
-                entries.setCurrentItem(None)
+                entries.setCurrentRow(-1)
                 entries.clearSelection()
             finally:
                 entries.blockSignals(False)

@@ -12,7 +12,6 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import TypeVar
 
 import requests
 from fritzconnection import FritzConnection
@@ -38,8 +37,6 @@ _RETRY_DELAY_SECONDS = 1.0
 # Thread beim Beenden unbegrenzt blockierte (die App "hängte" beim Quit).
 _REQUEST_TIMEOUT_SECONDS = 15.0
 
-_T = TypeVar("_T")
-
 
 def _install_default_session_timeout(session: requests.Session) -> None:
     """FritzConnection versorgt SOAP-Aufrufe (soaper/device_manager) intern mit dem
@@ -55,10 +52,10 @@ def _install_default_session_timeout(session: requests.Session) -> None:
         kwargs.setdefault("timeout", _REQUEST_TIMEOUT_SECONDS)
         return original_request(*args, **kwargs)
 
-    session.request = request_with_timeout
+    session.request = request_with_timeout  # type: ignore[method-assign]  # gewollter Monkeypatch
 
 
-def _retry_network(fn, *args, **kwargs) -> _T:
+def _retry_network[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
     """Ruft fn(*args, **kwargs) auf, mit einem Retry bei transienten Verbindungs-
     fehlern (z.B. abgelaufene Session, kurzer Netzwerkausfall). Rechte-/Login-
     Fehler (FritzAuthorizationError) werden unverändert durchgereicht, da sie
@@ -328,7 +325,7 @@ class FritzBoxClient:
         result = _retry_network(self._connection.call_action, "X_AVM-DE_TAM", "GetList")
         root = ET.fromstring(result["NewTAMList"])
         return [
-            int(item.findtext("Index"))
+            int(item.findtext("Index", ""))
             for item in root.iter("Item")
             if item.findtext("Enable") == "1"
         ]

@@ -53,8 +53,12 @@ def mark_person_opened(
             repo.mark_read_locally(message.id)
         on_marked_read()
 
+    def mark_all() -> None:
+        for message in new_messages:
+            gateway.voicemail_mark_read(message)
+
     background_tasks.start(
-        lambda: [gateway.voicemail_mark_read(m) for m in new_messages],
+        mark_all,
         context,
         done,
         lambda error: on_error(f"Markieren fehlgeschlagen: {error}"),

@@ -99,7 +99,8 @@ class CallsTab(QWidget):
         self.all_calls_view.focus_search()
 
     def dial_selected(self) -> None:
-        self._stack.currentWidget().dial_selected()
+        grouped = self._stack.currentIndex() == _GROUPED_PAGE
+        (self.grouped_view if grouped else self.all_calls_view).dial_selected()
 
     def show_person(self, person_key: str) -> None:
         """Wechselt in die gruppierte Ansicht und wählt die Person dort (ohne Signal)."""

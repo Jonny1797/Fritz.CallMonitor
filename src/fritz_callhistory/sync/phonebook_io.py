@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fritz_callhistory.db.repository import LocalPhonebookContact
+from fritz_callhistory.db.repository import LocalPhonebookContact, PhonebookNumber
 from fritz_callhistory.sync.normalize import normalize_number
 from fritz_callhistory.sync.telefonbuch import ContactDraft, NumberDraft
 
@@ -289,7 +289,7 @@ def write_csv(path: Path, contacts: list[LocalPhonebookContact]) -> None:
         writer = csv.DictWriter(f, fieldnames=_CSV_HEADER)
         writer.writeheader()
         for index, contact in enumerate(contacts, start=1):
-            numbers = contact.numbers or [None]
+            numbers: list[PhonebookNumber | None] = [*contact.numbers] or [None]
             for number in numbers:
                 writer.writerow(
                     {

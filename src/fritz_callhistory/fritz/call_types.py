@@ -21,7 +21,7 @@ class CallType(IntEnum):
 
 _OUTGOING = (CallType.OUTGOING, CallType.ACTIVE_OUTGOING)
 
-_LABELS = {
+_LABELS: dict[int, str] = {
     CallType.INCOMING: "Eingehend",
     CallType.MISSED: "Verpasst",
     CallType.OUTGOING: "Ausgehend",
@@ -30,7 +30,7 @@ _LABELS = {
     CallType.ACTIVE_OUTGOING: "Ausgehend (aktiv)",
 }
 
-_ICONS = {
+_ICONS: dict[int, str] = {
     CallType.INCOMING: "↘",
     CallType.MISSED: "✕",
     CallType.OUTGOING: "↗",

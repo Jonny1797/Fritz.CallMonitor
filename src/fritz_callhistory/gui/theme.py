@@ -152,7 +152,7 @@ def _icon_pixmap(name: str, hex_color: str, size: int, ratio: float) -> QPixmap:
 
 def icon_pixmap(name: str, token: str = "fg", size: int = 16) -> QPixmap:
     app = QGuiApplication.instance()
-    ratio = app.devicePixelRatio() if app is not None else 1.0
+    ratio = app.devicePixelRatio() if isinstance(app, QGuiApplication) else 1.0
     return _icon_pixmap(name, color(token).name(), size, max(ratio, 2.0))
 
 

@@ -8,6 +8,7 @@ Datei-Import, Adoptieren beim Box-Import). Kennt keine fritz/-Typen; die Box-Anb
 
 from __future__ import annotations
 
+import builtins
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -84,7 +85,8 @@ class Telefonbuch:
     def list(self, query: str = "") -> list[LocalPhonebookContact]:
         return self._repo.list_all(query)
 
-    def all_contacts(self) -> list[LocalPhonebookContact]:
+    # Ab hier verdeckt die Methode `list` den Builtin - daher builtins.list.
+    def all_contacts(self) -> builtins.list[LocalPhonebookContact]:
         """Alle Kontakte, z.B. für den Export."""
         return self._repo.list_all()
 
@@ -118,7 +120,7 @@ class Telefonbuch:
         with self._transaction():
             self._repo.delete(contact_id, commit=False)
 
-    def _create(self, draft: ContactDraft, rows: list[_Row] | None = None) -> int:
+    def _create(self, draft: ContactDraft, rows: builtins.list[_Row] | None = None) -> int:
         return self._repo.create(
             display_name=draft.display_name,
             notes=draft.notes,
@@ -149,7 +151,7 @@ class Telefonbuch:
                 created += 1
         return ImportSummary(created, skipped, list(result.warnings))
 
-    def import_box_contacts(self, drafts: list[ContactDraft]) -> int:
+    def import_box_contacts(self, drafts: builtins.list[ContactDraft]) -> int:
         """Übernimmt Box-Kontakte (Drafts mit box_uniqueid) ins Telefonbuch.
 
         Pro Draft mit Namen: existiert ein Kontakt mit derselben Box-Id, wird er
@@ -188,7 +190,7 @@ class Telefonbuch:
                         if draft.box_uniqueid
                         else []
                     )
-                    if adoptable:
+                    if adoptable and draft.box_uniqueid:
                         self._repo.set_box_uniqueid(adoptable[0], draft.box_uniqueid, commit=False)
                     else:
                         self._create(draft, rows)
