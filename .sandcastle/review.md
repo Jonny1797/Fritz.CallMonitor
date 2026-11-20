@@ -51,6 +51,13 @@ For each commit in `git log --reverse {{BASE_SHA}}..HEAD`:
    A tick holds only if the named test or check exists, exercises that
    criterion, and passes. Open the test and read it; a test name is not
    proof by itself. Run the tests a tick relies on.
+   Then prove each such test catches the change: with a clean working tree,
+   undo only that commit's code (`git diff <sha>^ <sha> -- src/ | git apply -R`),
+   run the test and confirm it **fails**, then restore with
+   `git checkout -- src/`. A test that passes without the commit's code is
+   not proof, so the tick does not hold. If the reverse patch does not apply
+   (a later commit touched the same lines), report that the check was not
+   possible instead of forcing it.
 3. Check the diff against the `CLAUDE.md` rules and for correctness bugs.
    If an acceptance criterion itself conflicts with a `CLAUDE.md` rule,
    report the conflict; don't silently follow either side.

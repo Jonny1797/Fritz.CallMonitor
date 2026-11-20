@@ -45,6 +45,16 @@ const branch = `ralph/${stamp}`;
 // worktree so it survives every iteration and never ends up in a commit.
 const progressDir = resolve(".sandcastle/runs", stamp);
 const progressFile = join(progressDir, "progress.md");
+// The sandbox sees none of the host's skills or plugins; these pinned copies
+// are all it gets (see .sandcastle/skills/README.md).
+const mounts = [
+  { hostPath: progressDir, sandboxPath: "/home/agent/progress" },
+  {
+    hostPath: resolve(".sandcastle/skills"),
+    sandboxPath: "/home/agent/.claude/skills",
+    readonly: true,
+  },
+];
 
 // --- Forgejo credentials ---------------------------------------------------
 // Looked up before the run starts, so a missing one stops it now and not only
@@ -204,7 +214,7 @@ const result = await run({
     onAgentStreamEvent: echo,
   },
   sandbox: docker({
-    mounts: [{ hostPath: progressDir, sandboxPath: "/home/agent/progress" }],
+    mounts,
   }),
   agent: claudeCode(MODEL),
   promptFile: "./.sandcastle/prompt.md",
@@ -261,7 +271,7 @@ try {
       onAgentStreamEvent: echoOutput,
     },
     sandbox: docker({
-      mounts: [{ hostPath: progressDir, sandboxPath: "/home/agent/progress" }],
+      mounts,
     }),
     agent: claudeCode(REVIEW_MODEL),
     promptFile: "./.sandcastle/review.md",

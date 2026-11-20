@@ -81,7 +81,14 @@ reviewers. Instead, say in your final message why each remaining
 
 - Read the issue body and all comments. The issue is the spec; follow it,
   together with the parent spec if it has one (`Part of #n`).
+- If the issue reports a bug (wrong output, crash, regression), use the
+  `diagnosing-bugs` skill to find the cause before fixing it. You are
+  unattended: never wait for answers, and proceed with your own hypothesis
+  ranking. If you cannot build a failing feedback loop, treat the issue as
+  blocked (step 4) instead of asking for help.
 - Work test-first: write a failing test in `tests/`, make it pass, refactor.
+- Work in vertical slices: one test, then just enough code to pass it, then
+  the next test. Don't write all tests up front.
 - Test behavior through public interfaces (the CLI or a module's public
   functions), not internals: don't mock internal collaborators or call
   private helpers. A good test survives a refactor that keeps behavior.
