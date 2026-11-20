@@ -1,8 +1,6 @@
-"""Vereint AllCallsView (flache, chronologische Liste) und GroupedContactsView
-(nach Nummer gruppiert, mit Suche + Detailansicht) hinter einem "Gruppieren"-
-Umschalter - beides sind Sichten auf dieselben calls-Zeilen (siehe
-contacts_view.py's Docstring), daher genügt ein QStackedWidget statt zweier
-getrennter Tabs."""
+"""Anrufliste in "Drei Spalten": die eine Filterleiste über der flachen, chronologischen
+Liste (AllCallsView) oder - mit "Nach Person gruppieren" - der Personenliste
+(GroupedPeopleView). Beide sind Sichten auf dieselben Daten und teilen sich die Filterleiste."""
 
 from __future__ import annotations
 
@@ -11,11 +9,11 @@ from collections.abc import Callable
 from datetime import date, datetime
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QHBoxLayout, QPushButton, QStackedWidget, QStyle, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
 
-from fritz_callhistory.gui.models import focus_search_if_supported
 from fritz_callhistory.gui.all_calls_view import AllCallsView
-from fritz_callhistory.gui.contacts_view import GroupedContactsView
+from fritz_callhistory.gui.grouped_view import GroupedPeopleView
+from fritz_callhistory.sync.history import HistoryFilter
 
 _FLAT_PAGE = 0
 _GROUPED_PAGE = 1
@@ -23,9 +21,10 @@ _GROUPED_PAGE = 1
 
 class CallsTab(QWidget):
     call_requested = Signal(str)
-    number_double_clicked = Signal(str)
     new_missed_calls_changed = Signal(int)
     live_call_ended = Signal()
+    # Person in der gruppierten Ansicht gewählt (Schlüssel "c<id>" / "n<Nummer>")
+    person_selected = Signal(str)
 
     def __init__(
         self,
@@ -37,98 +36,94 @@ class CallsTab(QWidget):
         self.all_calls_view = AllCallsView(
             connection, today_provider=today_provider, now_provider=now_provider
         )
-        self.contacts_view = GroupedContactsView(connection)
+        self.grouped_view = GroupedPeopleView(connection, today_provider=today_provider)
 
-        # Bewusst NICHT setCheckable(True): der native "checked"-Look bleibt
-        # dauerhaft aktiv (sunken/hervorgehoben), nicht nur während des
-        # Klicks selbst - das wirkt wie permanent gedrückt. Ein
-        # QSS-Override dagegen bringt Checked/Unchecked zwar auf dieselbe
-        # Boxgröße, macht dafür aber BEIDE Zustände dauerhaft flach/umrandet
-        # statt des nativen, erhabenen Buttons wie bei den Nachbarbuttons
-        # (Heute/Alle/...) - wirkt dann wieder wie permanent gedrückt, nur
-        # in beiden Zuständen statt nur im aktiven. Deshalb stattdessen ein
-        # gewöhnlicher (nicht anschaltbarer) Button, dessen "gedrückt"-Optik
-        # rein transient beim tatsächlichen Klick erscheint; der
-        # Gruppierungs-Status selbst wird in self._grouped gehalten und nur
-        # über den Labeltext sichtbar gemacht (siehe _set_grouped).
-        self._group_toggle = QPushButton("Nach Person gruppieren")
-        self._group_toggle.clicked.connect(self._toggle_grouped)
+        # Die eine Filterleiste liegt über beiden Ansichten, damit "Nach Person gruppieren"
+        # auch in der gruppierten Ansicht erreichbar bleibt.
+        self._filter_bar = self.all_calls_view.filter_bar
+        self._filter_bar.group_toggled.connect(self._set_grouped)
+        self._filter_bar.filter_changed.connect(self._on_filter_changed)
+        # Nach der Verbindung in AllCallsView, damit dessen globaler "gesehen"-Zeitpunkt schon steht.
+        self._filter_bar.mark_seen_clicked.connect(self._on_filter_changed)
         self._grouped = False
 
         self._stack = QStackedWidget()
         self._stack.addWidget(self.all_calls_view)
-        self._stack.addWidget(self.contacts_view)
-
-        # Anders als AllCallsView/GroupedContactsView (eigene Widgets mit
-        # eigenem QVBoxLayout(self), die dadurch eine zweite, gestapelte
-        # Standardmarge zum Fensterrand beitragen) ist toggle_row nur ein
-        # verschachteltes QHBoxLayout ohne eigene Marge - ohne diese
-        # Angleichung wirkt der Button dadurch weniger eingerückt als die
-        # Such-/Filterzeile eine Ebene darunter.
-        toggle_row = QHBoxLayout()
-        left_margin = self.style().pixelMetric(QStyle.PixelMetric.PM_LayoutLeftMargin)
-        toggle_row.setContentsMargins(left_margin, 0, 0, 0)
-        toggle_row.addWidget(self._group_toggle)
-        toggle_row.addStretch()
+        self._stack.addWidget(self.grouped_view)
 
         layout = QVBoxLayout(self)
-        layout.addLayout(toggle_row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self._filter_bar)
         layout.addWidget(self._stack)
 
-        self.all_calls_view.contact_selected.connect(self.show_contact)
+        self.all_calls_view.person_selected.connect(self.show_person)
         self.all_calls_view.call_requested.connect(self.call_requested.emit)
         self.all_calls_view.new_missed_calls_changed.connect(self.new_missed_calls_changed.emit)
         self.all_calls_view.live_call_ended.connect(self.live_call_ended.emit)
-        self.contacts_view.call_requested.connect(self.call_requested.emit)
-        self.contacts_view.number_double_clicked.connect(self.number_double_clicked.emit)
-        # Beide Ansichten teilen sich einen Suchbegriff, obwohl sie eigene
-        # QLineEdits haben (siehe deren "eigenständig testbar"-Docstrings) -
-        # set_search_text() blockt die eigenen Signale beim Gegenstück, daher
-        # keine Endlosschleife zwischen den beiden connect()-Aufrufen hier.
-        self.all_calls_view.search_changed.connect(self.contacts_view.set_search_text)
-        self.contacts_view.search_changed.connect(self.all_calls_view.set_search_text)
+        self.grouped_view.person_selected.connect(self.person_selected.emit)
+        self.grouped_view.call_requested.connect(self.call_requested.emit)
 
     @property
     def new_missed_calls_count(self) -> int:
         return self.all_calls_view.new_missed_calls_count
 
-    def _toggle_grouped(self) -> None:
-        self._set_grouped(not self._grouped)
+    def _history_filter(self) -> HistoryFilter:
+        bar = self._filter_bar
+        return HistoryFilter(
+            search=bar.search_text(),
+            date_from=bar.date_from(),
+            date_to=bar.date_to(),
+            kind=bar.kind(),
+            only_unseen=bar.only_unseen(),
+        )
+
+    def _on_filter_changed(self) -> None:
+        if self._grouped:
+            self.grouped_view.set_filter(self._history_filter())
 
     def _set_grouped(self, grouped: bool) -> None:
+        if self._filter_bar.group_check.isChecked() != grouped:
+            self._filter_bar.group_check.setChecked(grouped)  # ruft _set_grouped erneut auf
+            return
         self._grouped = grouped
-        self._group_toggle.setText("Gruppierung aufheben" if grouped else "Nach Person gruppieren")
         self._stack.setCurrentIndex(_GROUPED_PAGE if grouped else _FLAT_PAGE)
-        # Reload holt einen Suchtext nach, der eintraf, während diese Ansicht
-        # verborgen war (set_search_text() selbst reloadet nicht, um bei
-        # jedem Tastenanschlag in der jeweils anderen, sichtbaren Ansicht
-        # keine ungenutzte Query auf der verborgenen zu feuern).
+        # Die verborgene Ansicht lädt bei Filteränderungen nicht mit, daher beim Umschalten nach.
         if grouped:
-            self.contacts_view.reload_contacts()
+            self.grouped_view.set_filter(self._history_filter())
         else:
             self.all_calls_view.reload()
 
     def focus_search(self) -> None:
-        focus_search_if_supported(self._stack.currentWidget())
+        # Beide Ansichten teilen sich die Suche der Filterleiste.
+        self.all_calls_view.focus_search()
 
     def dial_selected(self) -> None:
         self._stack.currentWidget().dial_selected()
 
-    def show_contact(self, contact_id: int) -> None:
+    def show_person(self, person_key: str) -> None:
+        """Wechselt in die gruppierte Ansicht und wählt die Person dort (ohne Signal)."""
         self._set_grouped(True)
-        self.contacts_view.show_contact(contact_id)
+        self.grouped_view.select_person(person_key)
+        self.person_selected.emit(person_key)
 
-    def reload_contacts(self) -> None:
-        self.contacts_view.reload_contacts()
+    def reload_people(self) -> None:
+        if self._grouped:
+            self.grouped_view.reload()
 
     def reload(self) -> None:
         self.all_calls_view.reload()
+        self.reload_people()
 
     def refresh_seen(self) -> None:
         self.all_calls_view.refresh_seen()
+        self.reload_people()
 
-    def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
-        self.all_calls_view.on_live_ring(connection_id, caller_number, called_number)
+    def on_live_ring(
+        self, connection_id: str, caller_number: str, called_number: str,
+        at: datetime | None = None,
+    ) -> None:
+        self.all_calls_view.on_live_ring(connection_id, caller_number, called_number, at)
 
     def on_live_connected(self, connection_id: str) -> None:
         self.all_calls_view.on_live_connected(connection_id)

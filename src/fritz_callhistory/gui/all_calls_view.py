@@ -1,56 +1,71 @@
-"""Chronologische Anrufliste über alle Kontakte hinweg, mit Datumsfilter.
-
-Ergänzt die kontaktzentrierte Detailansicht (contact_detail.py) um eine
-zeitraumbasierte Sicht, ähnlich der nativen Anrufliste der Fritz!Box.
-"""
+"""Chronologische Anrufliste über alle Kontakte hinweg ("Drei Spalten"): kompakte Zeilen
+(call_list.py) mit der einen Filterleiste (call_filter_bar.py)."""
 
 from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
+from typing import Any
 
-from PySide6.QtCore import QDate, QModelIndex, Signal
+from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtWidgets import (
-    QDateEdit,
-    QHBoxLayout,
+    QAbstractItemView,
+    QFrame,
     QLabel,
-    QLineEdit,
-    QPushButton,
-    QTableView,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from fritz_callhistory.db.repository import (
     CallRepository,
+    CallWithContact,
+    LocalPhonebookRepository,
     PersonSeenRepository,
     SyncStateRepository,
 )
 from fritz_callhistory.fritz.call_types import CallType, counterparty_number
-from fritz_callhistory.gui.models import (
-    ALL_CALLS_COLUMNS,
-    configure_table,
-    AllCallsListModel,
-    ColumnSortProxy,
-    call_number,
-    focus_search_edit,
-    install_call_context_menu,
-    install_debounced_search,
-    selected_source_row,
-    set_search_text_silently,
+from fritz_callhistory.gui.call_filter_bar import CallFilterBar
+from fritz_callhistory.gui.call_list import (
+    ITEM_ROLE,
+    ROW_ROLE,
+    CallRowDelegate,
+    call_row,
+    live_call_row,
+    plain_text,
 )
 from fritz_callhistory.gui.live_calls import LiveCall, LiveCallState
+from fritz_callhistory.gui.models import (
+    call_number,
+    focus_search_edit,
+    set_search_text_silently,
+)
 from fritz_callhistory.sync.caller_directory import CallerDirectory
-from fritz_callhistory.sync.history import person_key_of
+from fritz_callhistory.sync.history import GLOBAL_SEEN_KEY, is_unseen_call, person_key_of
+from fritz_callhistory.sync.normalize import format_number_display
 
 _ISO_DAY_START = "T00:00:00"
 _ISO_DAY_END = "T23:59:59"
-_LAST_SEEN_KEY = "missed_calls_last_seen_at"
+_EMPTY_TEXT = "Keine Einträge für diese Suche oder diesen Zeitraum."
+
+# Anrufart der Filterleiste -> Box-Codes
+_KIND_TYPES = {
+    "in": (CallType.INCOMING, CallType.ACTIVE_INCOMING),
+    "out": (CallType.OUTGOING, CallType.ACTIVE_OUTGOING),
+    "missed": (CallType.MISSED,),
+}
+_KEY_ROLE = ITEM_ROLE + 1
+_LIST_PAGE = 0
+_EMPTY_PAGE = 1
 
 
 class AllCallsView(QWidget):
-    contact_selected = Signal(int)
+    # Doppelklick auf eine Zeile: Schlüssel der Person ("c<id>" / "n<Nummer>")
+    person_selected = Signal(str)
     new_missed_calls_changed = Signal(int)
     live_call_ended = Signal()
     call_requested = Signal(str)
@@ -65,6 +80,7 @@ class AllCallsView(QWidget):
         now_provider: Callable[[], datetime] = datetime.now,
     ) -> None:
         super().__init__()
+        self._conn = connection
         self._calls_repo = CallRepository(connection)
         self._caller_directory = CallerDirectory.for_connection(connection)
         self._sync_state = SyncStateRepository(connection)
@@ -72,82 +88,45 @@ class AllCallsView(QWidget):
         self._person_seen_by_number: dict[str, str] = {}
         self._today_provider = today_provider
         self._now_provider = now_provider
-        self._filter_enabled = False
-        self._new_missed_only = False
         self._new_missed_count = 0
         self._last_seen_at = self._load_or_init_last_seen_at()
         self._live_calls: dict[str, LiveCall] = {}
+        # Geladene Einträge (Schlüssel, CallWithContact | LiveCall), vor "Nur ungesehene"
+        self._entries: list[tuple[tuple, CallWithContact | LiveCall]] = []
+        self._number_types: dict[str, str] = {}
 
-        self._search_edit = QLineEdit()
-        self._search_edit.setPlaceholderText("Suche nach Name oder Nummer …")
-        self._search_timer = install_debounced_search(self._search_edit, self._reload)
-        self._search_edit.textChanged.connect(self.search_changed.emit)
+        # Die Leiste gehört dem Container (CallsTab legt sie über die Liste, damit sie auch
+        # in der gruppierten Ansicht sichtbar bleibt); die Liste legt sie selbst nicht ab.
+        self.filter_bar = CallFilterBar()
+        self.filter_bar.filter_changed.connect(self._reload)
+        self.filter_bar.mark_seen_clicked.connect(self._on_mark_seen_clicked)
+        self.filter_bar.search_changed.connect(self.search_changed.emit)
 
-        today = QDate(self._today_provider())
-        self._from_edit = QDateEdit(today)
-        self._from_edit.setCalendarPopup(True)
-        self._to_edit = QDateEdit(today)
-        self._to_edit.setCalendarPopup(True)
-        self._from_edit.dateChanged.connect(self._on_date_edited)
-        self._to_edit.dateChanged.connect(self._on_date_edited)
+        self._list = QListWidget()
+        self._list.setObjectName("callList")
+        self._list.setFrameShape(QFrame.Shape.NoFrame)
+        self._list.setMouseTracking(True)
+        self._list.setUniformItemSizes(True)
+        self._list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._list.setItemDelegate(CallRowDelegate(self._list))
+        self._list.currentItemChanged.connect(self._on_current_item_changed)
+        self._list.itemDoubleClicked.connect(self._on_item_double_clicked)
+        self._list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._list.customContextMenuRequested.connect(self._on_context_menu)
 
-        self._today_button = QPushButton("Heute")
-        self._last_7_days_button = QPushButton("Letzte 7 Tage")
-        self._this_month_button = QPushButton("Dieser Monat")
-        self._all_button = QPushButton("Alle")
-        self._new_missed_button = QPushButton("Neu verpasst")
-        self._today_button.clicked.connect(self._apply_preset_today)
-        self._last_7_days_button.clicked.connect(self._apply_preset_last_7_days)
-        self._this_month_button.clicked.connect(self._apply_preset_this_month)
-        self._all_button.clicked.connect(self._apply_preset_all)
-        self._new_missed_button.clicked.connect(self._apply_preset_new_missed)
+        self.empty_label = QLabel(_EMPTY_TEXT)
+        self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty_label.setWordWrap(True)
+        self.empty_label.setProperty("role", "muted")
 
-        filter_row = QHBoxLayout()
-        filter_row.addWidget(QLabel("Von:"))
-        filter_row.addWidget(self._from_edit)
-        filter_row.addWidget(QLabel("Bis:"))
-        filter_row.addWidget(self._to_edit)
-        filter_row.addStretch()
-        filter_row.addWidget(self._today_button)
-        filter_row.addWidget(self._last_7_days_button)
-        filter_row.addWidget(self._this_month_button)
-        filter_row.addWidget(self._all_button)
-        filter_row.addWidget(self._new_missed_button)
-
-        # Eigene Zeile für "Als gesehen markieren": im Unterschied zu den
-        # Presets oben (reine Sichtfilter) verändert dieser Button
-        # persistenten Zustand (last_seen_at in der DB) - bewusst visuell
-        # abgesetzt, um Verwechslung mit einem reinen Filter-Klick zu vermeiden.
-        self._new_missed_count_label = QLabel()
-        self._mark_seen_button = QPushButton("Alle als gesehen markieren")
-        self._mark_seen_button.setToolTip("Alle neu verpassten Anrufe als gesehen markieren")
-        self._mark_seen_button.clicked.connect(self._on_mark_seen_clicked)
-
-        action_row = QHBoxLayout()
-        action_row.addWidget(self._new_missed_count_label)
-        action_row.addStretch()
-        action_row.addWidget(self._mark_seen_button)
-
-        self._model = AllCallsListModel()
-        self._proxy = ColumnSortProxy(
-            row_getter=self._model.call_at,
-            columns=ALL_CALLS_COLUMNS,
-        )
-        self._proxy.setSourceModel(self._model)
-
-        self._table = QTableView()
-        configure_table(self._table, self._proxy)
-        self._table.doubleClicked.connect(self._on_row_double_clicked)
-        self._table.selectionModel().selectionChanged.connect(self._on_selection_changed)
-        install_call_context_menu(
-            self._table, self._proxy, self._number_for_row, self.call_requested.emit
-        )
+        self._pages = QStackedWidget()
+        self._pages.addWidget(self._list)
+        self._pages.addWidget(self.empty_label)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(self._search_edit)
-        layout.addLayout(filter_row)
-        layout.addLayout(action_row)
-        layout.addWidget(self._table)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._pages)
 
         self._reload()
 
@@ -156,125 +135,159 @@ class AllCallsView(QWidget):
         return self._new_missed_count
 
     def _load_or_init_last_seen_at(self) -> str:
-        value = self._sync_state.get(_LAST_SEEN_KEY)
+        value = self._sync_state.get(GLOBAL_SEEN_KEY)
         if value is None:
             # Erstlauf (keine bestehende Installation oder Update mit bereits
             # vorhandener Historie): nichts rückwirkend als "neu" markieren.
             value = self._now_provider().isoformat()
-            self._sync_state.set(_LAST_SEEN_KEY, value)
+            self._sync_state.set(GLOBAL_SEEN_KEY, value)
         return value
-
-    def _set_range(self, from_date: date, to_date: date) -> None:
-        self._new_missed_only = False
-        self._from_edit.blockSignals(True)
-        self._to_edit.blockSignals(True)
-        self._from_edit.setDate(QDate(from_date))
-        self._to_edit.setDate(QDate(to_date))
-        self._from_edit.blockSignals(False)
-        self._to_edit.blockSignals(False)
-        self._filter_enabled = True
-        self._reload()
-
-    def _apply_preset_today(self) -> None:
-        today = self._today_provider()
-        self._set_range(today, today)
-
-    def _apply_preset_last_7_days(self) -> None:
-        today = self._today_provider()
-        self._set_range(today - timedelta(days=6), today)
-
-    def _apply_preset_this_month(self) -> None:
-        today = self._today_provider()
-        self._set_range(today.replace(day=1), today)
-
-    def _apply_preset_all(self) -> None:
-        self._new_missed_only = False
-        self._filter_enabled = False
-        self._reload()
-
-    def _apply_preset_new_missed(self) -> None:
-        self._filter_enabled = False
-        self._new_missed_only = True
-        self._reload()
-
-    def _on_date_edited(self, _value: QDate) -> None:
-        self._new_missed_only = False
-        self._filter_enabled = True
-        self._reload()
 
     def _on_mark_seen_clicked(self) -> None:
         self._last_seen_at = self._now_provider().isoformat()
-        self._sync_state.set(_LAST_SEEN_KEY, self._last_seen_at)
+        self._sync_state.set(GLOBAL_SEEN_KEY, self._last_seen_at)
         self._reload()
 
     def reload(self) -> None:
         """Lädt die Liste unter Beibehaltung des aktuellen Filters neu (z.B. nach einem Sync)."""
+        # Frisch lesen: nach einem Wiederherstellen gilt der Zeitpunkt der Sicherung, und
+        # "Personen" kann ihn zwischendurch verschoben haben.
+        self._last_seen_at = self._load_or_init_last_seen_at()
         self._reload()
 
     def refresh_seen(self) -> None:
         """Zieht Hervorhebung und Zähler nach (z.B. wenn eine Person geöffnet wurde), ohne
-        die Liste neu aufzubauen - die Auswahl bleibt erhalten."""
+        neu zu laden - die Auswahl bleibt erhalten."""
         self._person_seen_by_number = {}
-        self._load_person_seen([self._model.call_at(r) for r in range(self._model.rowCount())])
-        self._model.set_last_seen_at(self._last_seen_at)  # löst das Neuzeichnen aus
+        self._load_person_seen([call for _key, call in self._entries])
+        self._present()
         self._refresh_new_missed_count()
 
     def search_text(self) -> str:
-        return self._search_edit.text()
+        return self.filter_bar.search_text()
 
     def set_search_text(self, text: str) -> None:
-        set_search_text_silently(self._search_edit, self._search_timer, text)
+        set_search_text_silently(self.filter_bar.search_edit, self.filter_bar.search_timer, text)
+
+    # Filterzustand (Schlüssel wie bei "Personen", siehe MainLayout.filter_state) ----------
+
+    def filter_state(self) -> dict[str, Any]:
+        bar = self.filter_bar
+        kind, only_unseen = bar.kind(), bar.only_unseen()
+        return {
+            "search": bar.search_text(),
+            "date_from": bar.date_from(),
+            "date_to": bar.date_to(),
+            # "Personen" kennt "Neu" (= nur ungesehene) statt der zwei Schalter
+            "kind": "new" if only_unseen and kind == "all" else kind,
+            "only_unseen": only_unseen,
+        }
+
+    def set_filter_state(self, state: dict[str, Any]) -> None:
+        kind = state.get("kind") or "all"
+        only_unseen = bool(state.get("only_unseen")) or kind == "new"
+        if kind not in ("all", "in", "out", "missed"):
+            kind = "all"
+        self.filter_bar.set_state(
+            search=state.get("search", ""),
+            date_from=state.get("date_from"),
+            date_to=state.get("date_to"),
+            kind=kind,
+            only_unseen=only_unseen,
+        )
+        self._reload()
+
+    # Laden ---------------------------------------------------------------------------
 
     def _reload(self) -> None:
-        search = self._search_edit.text()
-        self._person_seen_by_number = {}
-        if self._new_missed_only:
-            calls = self._calls_repo.all_calls(
-                date_from=self._last_seen_at, call_types=[CallType.MISSED], search=search
-            )
-        elif self._filter_enabled:
-            date_from = self._from_edit.date().toPython().isoformat() + _ISO_DAY_START
-            date_to = self._to_edit.date().toPython().isoformat() + _ISO_DAY_END
-            calls = self._calls_repo.all_calls(date_from=date_from, date_to=date_to, search=search)
-        else:
-            calls = self._calls_repo.all_calls(search=search)
-
-        self._load_person_seen(calls)
-        if self._new_missed_only:
-            calls = [c for c in calls if self._is_unseen(c)]
-        rows: list = list(calls)
-        if not self._new_missed_only:
-            # Live-Anrufe (klingelt/verbunden) immer oben zeigen, ausser im
-            # "Neu verpasst"-Preset - der ist semantisch nur für bereits
-            # abgeschlossene, verpasste Anrufe gedacht.
-            rows = self._matching_live_calls(search) + rows
-
-        self._load_person_seen(rows)
-        self._model.set_person_seen_until(self._person_seen_until)
-        self._model.set_calls(rows)
-        self._model.set_last_seen_at(self._last_seen_at)
-        # precomputed nur ohne aktive Suche verwenden: die globale "neu
-        # verpasst"-Badge (new_missed_calls_changed) und der "als gesehen
-        # markieren"-Button sollen sich nicht mit der Trefferzahl der Suche
-        # verändern, sondern nur die tatsächliche Anzahl ungesehener Anrufe
-        # widerspiegeln - _refresh_new_missed_count() rechnet sonst ohnehin
-        # separat (ungefiltert) nach.
-        self._refresh_new_missed_count(
-            precomputed=calls if (self._new_missed_only and not search) else None
+        bar = self.filter_bar
+        search = bar.search_text()
+        kind = bar.kind()
+        date_from, date_to = bar.date_from(), bar.date_to()
+        calls = self._calls_repo.all_calls(
+            date_from=date_from.isoformat() + _ISO_DAY_START if date_from else None,
+            date_to=date_to.isoformat() + _ISO_DAY_END if date_to else None,
+            call_types=list(_KIND_TYPES[kind]) if kind in _KIND_TYPES else None,
+            search=search,
         )
+        live = self._matching_live_calls(search, kind, date_from, date_to)
+        self._entries = [(("l", cid), call) for cid, call in live] + [
+            (("c", call.id), call) for call in calls
+        ]
+        self._number_types = {
+            n.number_normalized: n.number_type
+            for contact in LocalPhonebookRepository(self._conn).list_all()
+            for n in contact.numbers
+        }
+        self._person_seen_by_number = {}
+        self._load_person_seen([call for _key, call in self._entries])
+        self._present()
+        self._refresh_new_missed_count()
 
-    def _matching_live_calls(self, search: str = "") -> list[LiveCall]:
-        live_calls = sorted(self._live_calls.values(), key=lambda c: c.started_at, reverse=True)
-        # Dieselbe Trefferlogik wie bei gespeicherten Anrufen (Caller directory)
-        return [c for c in live_calls if not search or CallerDirectory.matches(search, c.identity)]
+    def _matching_live_calls(
+        self, search: str, kind: str, date_from: date | None, date_to: date | None
+    ) -> list[tuple[str, LiveCall]]:
+        live_calls = sorted(
+            self._live_calls.items(), key=lambda item: item[1].started_at, reverse=True
+        )
+        result = []
+        for connection_id, call in live_calls:
+            # Dieselbe Trefferlogik wie bei gespeicherten Anrufen (Caller directory)
+            if search and not CallerDirectory.matches(search, call.identity):
+                continue
+            live_type = (
+                call.ended_call_type if call.state is LiveCallState.ENDED else CallType.INCOMING
+            )
+            if kind in _KIND_TYPES and live_type not in _KIND_TYPES[kind]:
+                continue
+            day = call.started_at[:10]
+            if date_from and day < date_from.isoformat():
+                continue
+            if date_to and day > date_to.isoformat():
+                continue
+            result.append((connection_id, call))
+        return result
 
-    def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
+    def _present(self) -> None:
+        """Baut die Zeilen aus den geladenen Einträgen auf (mit "Nur ungesehene"); die
+        Auswahl bleibt erhalten."""
+        only_unseen = self.filter_bar.only_unseen()
+        today = self._today_provider()
+        current = self._list.currentItem()
+        current_key = current.data(_KEY_ROLE) if current is not None else None
+        self._list.blockSignals(True)
+        self._list.clear()
+        selected_item = None
+        for key, call in self._entries:
+            unseen = self._is_unseen(call)
+            if only_unseen and not unseen:
+                continue
+            build = live_call_row if isinstance(call, LiveCall) else call_row
+            row = build(call, unseen=unseen, number_types=self._number_types, today=today)
+            item = QListWidgetItem(plain_text(row))
+            item.setData(ROW_ROLE, row)
+            item.setData(ITEM_ROLE, call)
+            item.setData(_KEY_ROLE, key)
+            self._list.addItem(item)
+            if key == current_key:
+                selected_item = item
+        if selected_item is not None:
+            self._list.setCurrentItem(selected_item)
+        self._list.blockSignals(False)
+        self._pages.setCurrentIndex(_LIST_PAGE if self._list.count() else _EMPTY_PAGE)
+
+    # Live-Anrufe ---------------------------------------------------------------------
+
+    def on_live_ring(
+        self, connection_id: str, caller_number: str, called_number: str,
+        at: datetime | None = None,
+    ) -> None:
         identity = self._caller_directory.register(caller_number)
         self._live_calls[connection_id] = LiveCall(
             caller_number=caller_number,
             called_number=called_number,
             identity=identity,
-            started_at=self._now_provider().isoformat(),
+            started_at=(at or self._now_provider()).isoformat(),
         )
         self._reload()
 
@@ -301,7 +314,9 @@ class AllCallsView(QWidget):
         """Entfernt beendete Live-Anrufe, nachdem der dadurch ausgelöste Sync
         abgeschlossen ist (siehe MainWindow._on_sync_finished) - der echte,
         jetzt synchronisierte Eintrag ersetzt die Platzhalterzeile dann nahtlos."""
-        ended_ids = [cid for cid, live in self._live_calls.items() if live.state is LiveCallState.ENDED]
+        ended_ids = [
+            cid for cid, live in self._live_calls.items() if live.state is LiveCallState.ENDED
+        ]
         for connection_id in ended_ids:
             del self._live_calls[connection_id]
 
@@ -311,6 +326,8 @@ class AllCallsView(QWidget):
         if self._live_calls:
             self._live_calls.clear()
             self._reload()
+
+    # Gesehen -------------------------------------------------------------------------
 
     @staticmethod
     def _row_number(call) -> str | None:
@@ -333,51 +350,64 @@ class AllCallsView(QWidget):
         number = self._row_number(call)
         return self._person_seen_by_number.get(number) if number is not None else None
 
-    def _is_unseen(self, call) -> bool:
-        return call.call_date > (self._person_seen_until(call) or "")
+    def _is_unseen(self, call: CallWithContact | LiveCall) -> bool:
+        """Ungesehen: verpasst und nach dem globalen und dem Personen-Zeitpunkt."""
+        person_seen = self._person_seen_until(call)
+        if isinstance(call, LiveCall):
+            return call.is_new_missed(max(self._last_seen_at, person_seen or ""))
+        return is_unseen_call(call.call_type, call.call_date, self._last_seen_at, person_seen)
 
-    def _refresh_new_missed_count(self, precomputed: list | None = None) -> None:
-        if precomputed is not None:
-            count = len(precomputed)
-        else:
-            missed = self._calls_repo.all_calls(
-                date_from=self._last_seen_at, call_types=[CallType.MISSED]
-            )
-            self._load_person_seen(missed)
-            count = sum(1 for c in missed if self._is_unseen(c))
+    def _refresh_new_missed_count(self) -> None:
+        """Zahl der ungesehenen verpassten Anrufe - unabhängig von Suche und Filter."""
+        missed = self._calls_repo.all_calls(
+            date_from=self._last_seen_at, call_types=[CallType.MISSED]
+        )
+        self._load_person_seen(missed)
+        count = sum(1 for c in missed if self._is_unseen(c))
         self._new_missed_count = count
-        self._new_missed_count_label.setText(f"{count} neu verpasst" if count else "")
-        self._mark_seen_button.setEnabled(count > 0)
+        self.filter_bar.set_unseen_available(count > 0)
         self.new_missed_calls_changed.emit(count)
 
-    def _on_selection_changed(self, *_args) -> None:
-        row = selected_source_row(self._table, self._proxy)
-        if row is not None:
-            self.call_selected.emit(self._model.call_at(row))
+    # Auswahl und Aktionen ------------------------------------------------------------
 
-    def _on_row_double_clicked(self, index: QModelIndex) -> None:
-        if self._model.column_id(index.column()) != "name_number":
-            return
-        source_row = self._proxy.mapToSource(index).row()
-        call = self._model.call_at(source_row)
-        contact_id = call.identity.caller_id if isinstance(call, LiveCall) else call.contact_id
-        if contact_id is None:
-            return  # Live-Anruf ohne Caller (sollte nach register() nicht vorkommen)
-        self.contact_selected.emit(contact_id)
+    def _selected_call(self) -> CallWithContact | LiveCall | None:
+        item = self._list.currentItem()
+        return item.data(ITEM_ROLE) if item is not None else None
 
-    def _number_for_row(self, row: int) -> str | None:
-        call = self._model.call_at(row)
+    def _on_current_item_changed(self, current: QListWidgetItem | None, _previous) -> None:
+        if current is not None:
+            self.call_selected.emit(current.data(ITEM_ROLE))
+
+    def _on_item_double_clicked(self, item: QListWidgetItem) -> None:
+        number = self._row_number(item.data(ITEM_ROLE))
+        self.person_selected.emit(person_key_of(self._caller_directory.identify(number)))
+
+    @staticmethod
+    def _number_for(call: CallWithContact | LiveCall) -> str | None:
         if isinstance(call, LiveCall) or call.contact_is_anonymous:
             return None
         return call_number(call)
 
+    def _on_context_menu(self, pos: QPoint) -> None:
+        item = self._list.itemAt(pos)
+        if item is None:
+            return
+        number = self._number_for(item.data(ITEM_ROLE))
+        if not number:
+            return
+        menu = QMenu(self._list)
+        menu.addAction(f"Anrufen: {format_number_display(number)}").triggered.connect(
+            lambda: self.call_requested.emit(number)
+        )
+        menu.exec(self._list.viewport().mapToGlobal(pos))
+
     def focus_search(self) -> None:
-        focus_search_edit(self._search_edit)
+        focus_search_edit(self.filter_bar.search_edit)
 
     def dial_selected(self) -> None:
-        row = selected_source_row(self._table, self._proxy)
-        if row is None:
+        call = self._selected_call()
+        if call is None:
             return
-        number = self._number_for_row(row)
+        number = self._number_for(call)
         if number is not None:
             self.call_requested.emit(number)

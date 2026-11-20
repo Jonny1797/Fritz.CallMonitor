@@ -116,20 +116,84 @@ def snapshot(out: Path, layout: str, size: tuple[int, int], suffix: str = "") ->
     ).fetchone()
     if layout == "classic":
         # Wie im Mockup: in der Anrufliste die oberste Zeile (Anna Becker) gewählt.
-        window._layout._calls_tab.all_calls_view._table.selectRow(0)
+        window._layout._calls_tab.all_calls_view._list.setCurrentRow(0)
     else:
         window._layout.show_person(f"c{anna[0]}")
+    if "--switch" in sys.argv:
+        # Live-Wechsel prüfen: Fenster stand im Gegenteil des Ziels und wird jetzt umgeschaltet.
+        target = "dark" if "--dark" in sys.argv else "light"
+        window._apply_settings_change(Config(layout=layout, appearance=target))
     # Hintergrund-Sync (FakeGateway) auslaufen lassen, dann zeichnen.
     deadline = datetime.now() + timedelta(seconds=1)
     while datetime.now() < deadline:
         QApplication.processEvents()
     window.grab().save(str(out / f"app_{layout}{suffix}.png"))
     if layout == "classic":
+        # Gruppierte Anrufliste (Ticket #57): Person Anna Becker gewählt.
+        calls_tab = window._layout._calls_tab
+        calls_tab._filter_bar.group_check.setChecked(True)
+        calls_tab.show_person(f"c{anna[0]}")
+        QApplication.processEvents()
+        window.grab().save(str(out / f"app_classic_grouped{suffix}.png"))
+        calls_tab._filter_bar.group_check.setChecked(False)
         for index, name in ((1, "vm"), (2, "contacts"), (3, "backup")):
             window._layout.show_section(index)
+            if name == "contacts":
+                # Kontakt wählen: der Detailbereich zeigt das Formular.
+                window._layout._phonebook_tab.contact_list.setCurrentRow(0)
+            if name == "vm":
+                # Nachricht wählen: der Detailbereich zeigt Player und Verlauf.
+                window._layout._voicemail_view._list.setCurrentRow(0)
             QApplication.processEvents()
             window.grab().save(str(out / f"app_{layout}_{name}{suffix}.png"))
     window.close()
+
+
+def dialog_snapshots(out: Path, suffix: str = "") -> None:
+    """Popup, laufender Anruf (Karte) und Dialoge einzeln rendern (Ticket #62)."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from fritz_callhistory.gui.background_tasks import BackgroundTasks
+    from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
+    from fritz_callhistory.gui.credentials_dialog import CredentialsDialog
+    from fritz_callhistory.gui.incoming_call_popup import IncomingCallPopup
+    from fritz_callhistory.gui.phonebook_picker_dialog import PhonebookPickerDialog
+    from fritz_callhistory.gui.running_call import RunningCallDisplay
+    from fritz_callhistory.gui.settings_dialog import SettingsDialog
+    from tests.fakes import FakeGateway
+
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    migrate(conn)
+    seed(conn)
+    config = Config()
+
+    def save(widget, name: str) -> None:
+        widget.show()
+        QApplication.processEvents()
+        widget.grab().save(str(out / f"dialog_{name}{suffix}.png"))
+        widget.close()
+
+    save(
+        IncomingCallPopup("0", "Anna Becker", "+49 171 2345678", "Schwester", 1),
+        "popup",
+    )
+    card = RunningCallDisplay(conn, floating=True)
+    card.ring("1", "+491712345678")
+    card.connected("1")
+    save(card, "running_call_card")
+    save(SettingsDialog(config), "settings")
+    save(CredentialsDialog(config, BackgroundTasks(), FakeGateway(config)), "credentials")
+    save(ContactEditDialog(), "contact_edit")
+    picker = PhonebookPickerDialog()
+    picker.set_phonebooks([(0, "Telefonbuch"), (1, "Geschäftlich")])
+    save(picker, "phonebook_picker")
+    box = QMessageBox(
+        QMessageBox.Icon.Question, "Nachricht löschen?", "Diese Nachricht wirklich löschen?",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+    )
+    save(box, "message_box")
 
 
 def main() -> None:
@@ -141,11 +205,13 @@ def main() -> None:
     if "--plain" not in sys.argv:
         from fritz_callhistory.gui.theme import apply_theme
 
-        apply_theme(app, dark="--dark" in sys.argv)
+        # Mit --switch startet die App im Gegenteil und wird erst im Fenster live umgeschaltet.
+        apply_theme(app, dark=("--dark" in sys.argv) != ("--switch" in sys.argv))
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     suffix = "_dark" if "--dark" in sys.argv else ""
     for layout in ("classic", "people"):
         snapshot(out, layout, size, suffix)
+    dialog_snapshots(out, suffix)
     app.quit()
 
 

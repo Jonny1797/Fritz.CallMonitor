@@ -1,4 +1,5 @@
 from datetime import date as Date
+from datetime import timedelta
 import threading
 
 import pytest
@@ -27,12 +28,14 @@ from fritz_callhistory.fritz.exceptions import (
     FritzBoxConnectionError,
     FritzBoxError,
 )
-from fritz_callhistory.gui.all_calls_view import _LAST_SEEN_KEY
+from fritz_callhistory.sync.history import GLOBAL_SEEN_KEY
 from fritz_callhistory.sync.caller_directory import CallerDirectory
+from fritz_callhistory.gui.call_list import ROW_ROLE
 from fritz_callhistory.gui.main_window import MainWindow
 from fritz_callhistory.gui.phonebook_picker_dialog import PhonebookPickerDialog
 from fritz_callhistory.gui.phonebook_view import PhonebookTab
 from fritz_callhistory.gui.settings_dialog import SettingsDialog
+from tests.conftest import has_window_focus
 from tests.fakes import FakeGateway
 
 
@@ -87,9 +90,9 @@ def test_sync_action_updates_status_bar_and_reloads_on_success(qtbot, connection
     window._sync_action.trigger()
     assert not window._sync_action.isEnabled()
 
-    qtbot.waitUntil(lambda: "abgeschlossen" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "abgeschlossen" in window._layout.message(), timeout=3000)
 
-    assert "2 neue Anrufe" in window.statusBar().currentMessage()
+    assert "2 neue Anrufe" in window._layout.message()
     assert window._sync_action.isEnabled()
 
 
@@ -97,9 +100,9 @@ def test_sync_runs_automatically_on_startup(qtbot, connection):
     window = _make_window(connection, sync=lambda: (2, 1))
     qtbot.addWidget(window)
 
-    qtbot.waitUntil(lambda: "abgeschlossen" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "abgeschlossen" in window._layout.message(), timeout=3000)
 
-    assert "2 neue Anrufe" in window.statusBar().currentMessage()
+    assert "2 neue Anrufe" in window._layout.message()
 
 
 def test_sync_finished_clears_ended_live_calls(qtbot, connection):
@@ -107,12 +110,12 @@ def test_sync_finished_clears_ended_live_calls(qtbot, connection):
     qtbot.addWidget(window)
     window._layout._calls_tab.on_live_ring("1", "030 1234567", "069987654")
     window._layout._calls_tab.on_live_disconnected("1")
-    assert window._layout._calls_tab.all_calls_view._model.rowCount() == 1
+    assert window._layout._calls_tab.all_calls_view._list.count() == 1
 
     window._sync_action.trigger()
-    qtbot.waitUntil(lambda: "abgeschlossen" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "abgeschlossen" in window._layout.message(), timeout=3000)
 
-    assert window._layout._calls_tab.all_calls_view._model.rowCount() == 0
+    assert window._layout._calls_tab.all_calls_view._list.count() == 0
 
 
 def test_sync_action_shows_error_on_failure(qtbot, connection):
@@ -123,9 +126,9 @@ def test_sync_action_shows_error_on_failure(qtbot, connection):
     qtbot.addWidget(window)
 
     window._sync_action.trigger()
-    qtbot.waitUntil(lambda: "fehlgeschlagen" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "fehlgeschlagen" in window._layout.message(), timeout=3000)
 
-    assert "Box nicht erreichbar" in window.statusBar().currentMessage()
+    assert "Box nicht erreichbar" in window._layout.message()
     assert window._sync_action.isEnabled()
 
 
@@ -159,7 +162,7 @@ def test_sync_action_auth_failure_manual_reprompts_and_retries(qtbot, connection
 
     window._sync_action.trigger()
 
-    qtbot.waitUntil(lambda: "abgeschlossen" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "abgeschlossen" in window._layout.message(), timeout=3000)
 
     mock_warning.assert_called_once()
     assert updated_configs == [new_config]
@@ -183,7 +186,7 @@ def test_on_sync_auth_failed_manual_decline_sets_declined_flag(qtbot, connection
     window._on_sync_auth_failed("401 Unauthorized")
 
     assert window._sync_auth_declined is True
-    assert "nicht geändert" in window.statusBar().currentMessage()
+    assert "nicht geändert" in window._layout.message()
 
 
 def test_on_sync_auth_failed_automatic_suppressed_after_decline(qtbot, connection, mocker):
@@ -201,7 +204,7 @@ def test_on_sync_auth_failed_automatic_suppressed_after_decline(qtbot, connectio
     window._on_sync_auth_failed("401 Unauthorized")
 
     mock_exec.assert_not_called()
-    assert "Zugangsdaten prüfen" in window.statusBar().currentMessage()
+    assert "Zugangsdaten prüfen" in window._layout.message()
 
 
 def test_open_credentials_dialog_saves_and_updates_credentials_ref(qtbot, connection, mocker):
@@ -224,17 +227,7 @@ def test_open_credentials_dialog_saves_and_updates_credentials_ref(qtbot, connec
     assert updated_configs == [new_config]
     assert window._config is new_config
     assert window._sync_auth_declined is False
-    assert "gespeichert" in window.statusBar().currentMessage()
-
-
-def test_datei_menu_has_credentials_action(qtbot, connection):
-    window = _make_window(connection)
-    qtbot.addWidget(window)
-
-    file_action = next(a for a in window.menuBar().actions() if a.text() == "Datei")
-    file_menu = file_action.menu()
-    action_texts = [action.text() for action in file_menu.actions()]
-    assert "Zugangsdaten ändern…" in action_texts
+    assert "gespeichert" in window._layout.message()
 
 
 def test_close_while_task_running_hides_and_finishes_closing_when_task_ends(qtbot, connection):
@@ -280,7 +273,7 @@ def test_finished_sync_while_quitting_does_not_touch_ui(qtbot, connection):
     release_sync.set()
     qtbot.waitUntil(lambda: not window.background_tasks.is_running("sync"), timeout=2000)
 
-    assert "abgeschlossen" not in window.statusBar().currentMessage()
+    assert "abgeschlossen" not in window._layout.message()
 
 
 def test_auth_error_in_sync_reprompts_via_sync_error_handler(qtbot, connection, mocker):
@@ -598,6 +591,39 @@ def test_on_ring_popup_shows_telefonbuch_contact_notes(qtbot, connection, mocker
     assert "Ruft wegen der Heizung an" in texts
 
 
+def test_popup_show_contact_opens_the_phonebook_person(qtbot, connection, mocker):
+    # Die Tabelle contacts (Anrufer) und das Telefonbuch zählen ihre ids getrennt.
+    _store_call(connection, "+49999000111", "2026-11-01T10:00:00")
+    _store_call(connection, "+49999000222", "2026-11-02T10:00:00")
+    _store_call(connection, "+49301234567", "2026-11-03T10:00:00")
+    phonebook_id = LocalPhonebookRepository(connection).create(
+        display_name="Max Mustermann",
+        notes="",
+        numbers=[("030 1234567", "+49301234567", "home", False)],
+    )
+    CallerDirectory.for_connection(connection).refresh_names()
+    window, _gateway = _people_window(qtbot, connection)
+    mocker.patch.object(window._tray_icon, "showMessage")
+    window._on_ring("0", "030 1234567", "069987654")
+
+    popup = window._incoming_call_popups["0"]
+    next(b for b in popup.findChildren(QPushButton) if b.text() == "Kontakt anzeigen").click()
+
+    assert window._layout._thread.person_key == f"c{phonebook_id}"
+
+
+def test_popup_show_contact_opens_unknown_number_by_number(qtbot, connection, mocker):
+    _store_call(connection, "+49301234567", "2026-11-03T10:00:00")
+    window, _gateway = _people_window(qtbot, connection)
+    mocker.patch.object(window._tray_icon, "showMessage")
+    window._on_ring("0", "030 1234567", "069987654")
+
+    popup = window._incoming_call_popups["0"]
+    next(b for b in popup.findChildren(QPushButton) if b.text() == "Kontakt anzeigen").click()
+
+    assert window._layout._thread.person_key == "n+49301234567"
+
+
 def test_on_ring_shows_number_for_unknown_contact(qtbot, connection, mocker):
     window = _make_window(connection)
     qtbot.addWidget(window)
@@ -690,9 +716,12 @@ def test_two_simultaneous_calls_get_independent_popups(qtbot, connection, mocker
 
 
 def test_open_contact_requested_navigates_to_contact(qtbot, connection, mocker):
-    contacts = ContactRepository(connection)
-    contact_id = contacts.upsert("+49301234567")
-    contacts.set_display_name(contact_id, "Max Mustermann")
+    contact_id = LocalPhonebookRepository(connection).create(
+        display_name="Max Mustermann", notes=None,
+        numbers=[("+49301234567", "+49301234567", "home", True)],
+    )
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
+    CallerDirectory.for_connection(connection).refresh_names()
 
     window = _make_window(connection)
     qtbot.addWidget(window)
@@ -702,11 +731,10 @@ def test_open_contact_requested_navigates_to_contact(qtbot, connection, mocker):
     popup = window._incoming_call_popups["0"]
     window._layout._nav.setCurrentRow(2)
 
-    popup.open_contact_requested.emit(contact_id)
+    next(b for b in popup.findChildren(QPushButton) if b.text() == "Kontakt anzeigen").click()
 
     assert window._layout._nav.currentRow() == 0
-    contacts_view = window._layout._calls_tab.contacts_view
-    assert contacts_view._table.selectionModel().selectedRows()[0].row() == 0
+    assert window._layout._calls_tab.grouped_view.selected_key() == f"c{contact_id}"
 
 
 def test_call_monitor_connection_lost_message_shown_only_once(qtbot, connection):
@@ -714,11 +742,11 @@ def test_call_monitor_connection_lost_message_shown_only_once(qtbot, connection)
     qtbot.addWidget(window)
 
     window._on_call_monitor_connection_lost("Connection refused")
-    assert "#96*5*" in window.statusBar().currentMessage()
+    assert "#96*5*" in window._layout.message()
 
-    window.statusBar().clearMessage()
+    window._layout.show_message("")
     window._on_call_monitor_connection_lost("Connection refused again")
-    assert window.statusBar().currentMessage() == ""
+    assert window._layout.message() == ""
 
 
 def test_main_window_has_three_tabs(qtbot, connection):
@@ -726,13 +754,13 @@ def test_main_window_has_three_tabs(qtbot, connection):
     qtbot.addWidget(window)
 
     assert window._layout._nav.count() == 4
-    assert window._layout._nav.item(0).text() == "Anrufliste"
-    assert window._layout._nav.item(1).text() == "Anrufbeantworter"
-    assert window._layout._nav.item(2).text() == "Kontakte"
+    assert window._layout._nav.label(0) == "Anrufliste"
+    assert window._layout._nav.label(1) == "Anrufbeantworter"
+    assert window._layout._nav.label(2) == "Kontakte"
 
 
 def test_all_calls_tab_label_shows_new_missed_count_on_startup(qtbot, connection):
-    SyncStateRepository(connection).set(_LAST_SEEN_KEY, "2026-06-01T00:00:00")
+    SyncStateRepository(connection).set(GLOBAL_SEEN_KEY, "2026-06-01T00:00:00")
     contacts = ContactRepository(connection)
     calls = CallRepository(connection)
     contact_id = contacts.upsert("+491234567")
@@ -751,21 +779,22 @@ def test_all_calls_tab_label_shows_new_missed_count_on_startup(qtbot, connection
     window = _make_window(connection)
     qtbot.addWidget(window)
 
-    assert window._layout._nav.item(0).text() == "Anrufliste (1 neu verpasst)"
+    assert window._layout._nav.badge(0) == "1"
 
 
 def test_all_calls_tab_label_stays_plain_when_no_new_missed_calls(qtbot, connection):
     window = _make_window(connection)
     qtbot.addWidget(window)
 
-    assert window._layout._nav.item(0).text() == "Anrufliste"
+    assert window._layout._nav.label(0) == "Anrufliste"
+    assert window._layout._nav.badge(0) == ""
 
 
 def test_all_calls_tab_label_updates_after_manual_reload(qtbot, connection):
-    SyncStateRepository(connection).set(_LAST_SEEN_KEY, "2026-06-01T00:00:00")
+    SyncStateRepository(connection).set(GLOBAL_SEEN_KEY, "2026-06-01T00:00:00")
     window = _make_window(connection)
     qtbot.addWidget(window)
-    assert window._layout._nav.item(0).text() == "Anrufliste"
+    assert window._layout._nav.badge(0) == ""
 
     contacts = ContactRepository(connection)
     calls = CallRepository(connection)
@@ -783,7 +812,7 @@ def test_all_calls_tab_label_updates_after_manual_reload(qtbot, connection):
     )
     window._layout._calls_tab.reload()
 
-    assert window._layout._nav.item(0).text() == "Anrufliste (1 neu verpasst)"
+    assert window._layout._nav.badge(0) == "1"
 
 
 def test_live_call_ended_triggers_sync(qtbot, connection):
@@ -792,7 +821,7 @@ def test_live_call_ended_triggers_sync(qtbot, connection):
 
     window._layout._calls_tab.live_call_ended.emit()
 
-    qtbot.waitUntil(lambda: "abgeschlossen" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "abgeschlossen" in window._layout.message(), timeout=3000)
 
 
 def test_call_monitor_signals_wired_to_calls_tab(qtbot, connection, mocker):
@@ -852,30 +881,30 @@ def test_focus_search_shortcuts_are_wired_to_active_tab(qtbot, connection):
     _activate(qtbot, window)
 
     window._focus_search_shortcut.activated.emit()
-    qtbot.waitUntil(window._layout._calls_tab.all_calls_view._search_edit.hasFocus, timeout=2000)
+    assert has_window_focus(window._layout._calls_tab.all_calls_view.filter_bar.search_edit)
 
-    window._layout._calls_tab.all_calls_view._search_edit.clearFocus()
+    window._layout._calls_tab.all_calls_view.filter_bar.search_edit.clearFocus()
     window._focus_search_shortcut_ctrl_f.activated.emit()
-    qtbot.waitUntil(window._layout._calls_tab.all_calls_view._search_edit.hasFocus, timeout=2000)
+    assert has_window_focus(window._layout._calls_tab.all_calls_view.filter_bar.search_edit)
 
 
-def test_tab_shortcuts_are_wired_to_correct_indices(qtbot, connection):
+def test_section_shortcuts_are_wired_to_correct_indices(qtbot, connection):
     window = _make_window(connection)
     qtbot.addWidget(window)
-    assert [sc.key() for sc in window._tab_shortcuts] == [
+    assert [sc.key() for sc in window._section_shortcuts] == [
         QKeySequence("Ctrl+1"),
         QKeySequence("Ctrl+2"),
         QKeySequence("Ctrl+3"),
         QKeySequence("Ctrl+4"),
     ]
 
-    window._tab_shortcuts[1].activated.emit()
+    window._section_shortcuts[1].activated.emit()
     assert window._layout._nav.currentRow() == 1
 
-    window._tab_shortcuts[2].activated.emit()
+    window._section_shortcuts[2].activated.emit()
     assert window._layout._nav.currentRow() == 2
 
-    window._tab_shortcuts[0].activated.emit()
+    window._section_shortcuts[0].activated.emit()
     assert window._layout._nav.currentRow() == 0
 
 
@@ -897,7 +926,7 @@ def test_ctrl_d_shortcut_is_wired_to_dial_selected_row_in_active_tab(qtbot, conn
     qtbot.addWidget(window)
     assert window._dial_selected_shortcut.key() == QKeySequence("Ctrl+D")
     window._layout._calls_tab.all_calls_view.reload()
-    window._layout._calls_tab.all_calls_view._table.selectRow(0)
+    window._layout._calls_tab.all_calls_view._list.setCurrentRow(0)
     received = []
     window._layout._calls_tab.call_requested.connect(received.append)
 
@@ -923,7 +952,7 @@ def test_dial_number_shows_unavailable_message_without_dial_fn(qtbot, connection
 
     window._dial_number("+491234567")
 
-    assert "nicht verfügbar" in window.statusBar().currentMessage()
+    assert "nicht verfügbar" in window._layout.message()
     assert not window.background_tasks.is_running("dial")
 
 
@@ -936,9 +965,9 @@ def test_dial_number_shows_success_message_and_calls_dial_fn(qtbot, connection, 
 
     window._dial_number("+491234567")
 
-    qtbot.waitUntil(lambda: "ausgelöst" in window.statusBar().currentMessage(), timeout=2000)
+    qtbot.waitUntil(lambda: "ausgelöst" in window._layout.message(), timeout=2000)
     assert dialed == ["+491234567"]
-    assert "+49 1234567" in window.statusBar().currentMessage()
+    assert "+49 1234567" in window._layout.message()
 
 
 def test_phonebook_tab_call_requested_is_wired_to_dial_number(qtbot, connection):
@@ -962,8 +991,8 @@ def test_dial_number_shows_error_on_failure(qtbot, connection, mocker):
 
     window._dial_number("+491234567")
 
-    qtbot.waitUntil(lambda: "fehlgeschlagen" in window.statusBar().currentMessage(), timeout=2000)
-    assert "Box nicht erreichbar" in window.statusBar().currentMessage()
+    qtbot.waitUntil(lambda: "fehlgeschlagen" in window._layout.message(), timeout=2000)
+    assert "Box nicht erreichbar" in window._layout.message()
 
 
 def test_dial_number_ignores_second_call_while_one_in_flight(qtbot, connection):
@@ -990,7 +1019,7 @@ def test_dial_number_ignores_second_call_while_one_in_flight(qtbot, connection):
         window._dial_number("+492222222")
 
         assert calls == ["+491111111"]
-        assert "läuft bereits" in window.statusBar().currentMessage()
+        assert "läuft bereits" in window._layout.message()
     finally:
         release_dial.set()
         qtbot.waitUntil(lambda: not window.background_tasks.is_running("dial"), timeout=2000)
@@ -1006,46 +1035,7 @@ def test_dial_while_quitting_shows_no_message_and_starts_nothing(qtbot, connecti
     qtbot.wait(50)
 
     assert dialed == []
-    assert window.statusBar().currentMessage() == ""
-
-
-def test_datei_menu_has_settings_action(qtbot, connection):
-    window = _make_window(connection)
-    qtbot.addWidget(window)
-
-    # .menu() muss ausserhalb des Generators gebunden werden - sonst hat sich
-    # der zurückgegebene QMenu-Wrapper in der Praxis als vorzeitig von
-    # shiboken zerstört erwiesen (RuntimeError "Internal C++ object already
-    # deleted"), obwohl dieselbe Instanz über self._file_menu am Leben bleibt.
-    file_action = next(a for a in window.menuBar().actions() if a.text() == "Datei")
-    file_menu = file_action.menu()
-    action_texts = [action.text() for action in file_menu.actions()]
-    assert "Einstellungen…" in action_texts
-    assert "Jetzt synchronisieren" in action_texts
-
-
-def test_telefonbuch_menu_has_import_export_actions(qtbot, connection):
-    window = _make_window(connection)
-    qtbot.addWidget(window)
-
-    phonebook_action = next(
-        a for a in window.menuBar().actions() if a.text() == "Telefonbuch"
-    )
-    phonebook_menu = phonebook_action.menu()
-    action_texts = [action.text() for action in phonebook_menu.actions()]
-    assert "Importieren …" in action_texts
-    assert "Exportieren …" in action_texts
-    assert "Von Box importieren …" in action_texts
-
-
-def test_telefonbuch_menu_import_from_box_action_reflects_availability(qtbot, connection):
-    window = _make_window(connection, import_from_box=None)
-    qtbot.addWidget(window)
-    assert window._phonebook_import_from_box_action.isEnabled() is False
-
-    window2 = _make_window(connection, import_from_box=lambda phonebook_ids: 0)
-    qtbot.addWidget(window2)
-    assert window2._phonebook_import_from_box_action.isEnabled() is True
+    assert window._layout.message() == ""
 
 
 def test_open_settings_dialog_saves_config_and_applies_live(qtbot, connection, mocker):
@@ -1067,7 +1057,7 @@ def test_open_settings_dialog_saves_config_and_applies_live(qtbot, connection, m
     assert window._config is new_config
     assert window._show_incoming_call_popup is False
     assert updated_configs == [new_config]
-    assert "gespeichert" in window.statusBar().currentMessage()
+    assert "gespeichert" in window._layout.message()
 
 
 def test_apply_settings_change_creates_timer_if_not_created_at_startup(qtbot, connection):
@@ -1323,14 +1313,14 @@ def test_credentials_saved_after_start_without_them_enable_all_box_features(
     qtbot.addWidget(window)
     assert not window._sync_action.isEnabled()
     assert window._auto_sync_timer is None
-    assert not window._phonebook_import_from_box_action.isEnabled()
+    assert not window._layout._backup_panel.import_from_box_button.isEnabled()
 
     _accept_credentials(mocker, gateway, Config(address="", username="admin"))
     window._open_credentials_dialog()
 
     assert window._sync_action.isEnabled()
     assert window._auto_sync_timer is not None and window._auto_sync_timer.isActive()
-    assert window._phonebook_import_from_box_action.isEnabled()
+    assert window._layout._backup_panel.import_from_box_button.isEnabled()
 
     window._sync_action.trigger()
     qtbot.waitUntil(lambda: gateway.count("sync") == 1, timeout=3000)
@@ -1357,14 +1347,16 @@ def test_voicemail_actions_start_after_credentials_become_available(qtbot, conne
         raw_name=None,
         is_new=True,
     )
+    view_window._layout.show_section(1)
     view_window._layout._voicemail_view.reload()
-    message = view_window._layout._voicemail_view._model.message_at(0)
-
-    view_window._layout._voicemail_view._mark_read(message)
+    view_window._layout._voicemail_view._list.setCurrentRow(0)
+    qtbot.wait(100)
     assert gateway.count("voicemail_mark_read") == 0
 
     gateway.has_credentials = True
-    view_window._layout._voicemail_view._mark_read(message)
+    view_window._layout._detail.show_voicemail(
+        view_window._layout._voicemail_view.selected_message()
+    )
 
     qtbot.waitUntil(lambda: gateway.count("voicemail_mark_read") == 1, timeout=3000)
 
@@ -1431,15 +1423,7 @@ def test_focus_search_shortcut_on_voicemail_tab_does_nothing_and_does_not_raise(
     window._focus_search_shortcut.activated.emit()
     window._focus_search_shortcut_ctrl_f.activated.emit()
 
-    assert not window._layout._calls_tab.all_calls_view._search_edit.hasFocus()
-
-
-def test_hilfe_menu_has_about_action(qtbot, connection):
-    window = _make_window(connection)
-    qtbot.addWidget(window)
-
-    help_action = next(a for a in window.menuBar().actions() if a.text() == "Hilfe")
-    assert [a.text() for a in help_action.menu().actions()] == ["Nach Updates suchen…", "Über…"]
+    assert not has_window_focus(window._layout._calls_tab.all_calls_view.filter_bar.search_edit)
 
 
 def test_about_dialog_shows_name_version_repo_python_and_qt(qtbot, connection, mocker):
@@ -1721,7 +1705,7 @@ def test_update_cancel_leaves_no_error_and_no_restart_question(qtbot, connection
 
     warn.assert_not_called()
     assert len(texts) == 1
-    assert "abgebrochen" in window.statusBar().currentMessage()
+    assert "abgebrochen" in window._layout.message()
 
 
 def test_update_real_error_after_cancel_click_is_still_shown(qtbot, connection, mocker):
@@ -1973,7 +1957,7 @@ def test_people_thread_play_marks_via_audio_and_never_deletes(qtbot, connection)
     window, gateway = _people_window(qtbot, connection)
     window._layout.show_person("n+49301234567")
 
-    [play] = _buttons(window._layout, "▶")
+    [play] = window._layout.findChildren(QPushButton, "playButton")
     play.click()
 
     qtbot.waitUntil(lambda: gateway.count("voicemail_audio") == 1, timeout=2000)
@@ -2058,7 +2042,10 @@ def test_filter_survives_layout_switch_both_ways(qtbot, connection):
     layout.from_edit.setDate(QDate(2026, 11, 8))
 
     window._apply_settings_change(Config(layout="classic"))
-    assert window._layout.filter_state()["search"] == "0171"
+    # Sichtbar in der Filterleiste der Anrufliste, nicht nur durchgereicht.
+    bar = window._layout._calls_tab.all_calls_view.filter_bar
+    assert bar.search_edit.text() == "0171"
+    assert bar.date_from() == Date(2026, 11, 8)
     window._apply_settings_change(Config(layout="people"))
 
     state = window._layout.filter_state()
@@ -2084,12 +2071,10 @@ def test_people_thread_respects_date_range_and_shows_reset(qtbot, connection):
 def test_people_search_shortcut_focuses_sidebar_search(qtbot, connection):
     window, _gateway = _people_window(qtbot, connection)
     window.show()
-    qtbot.waitExposed(window)
-    window.activateWindow()
 
     window._layout.focus_search()
 
-    qtbot.waitUntil(lambda: window._layout.search_edit.hasFocus(), timeout=2000)
+    assert has_window_focus(window._layout.search_edit)
 
 
 def _classic_window(qtbot, connection):
@@ -2117,17 +2102,17 @@ def test_classic_selecting_call_shows_person_details_and_full_history(qtbot, con
     window, _gateway = _classic_window(qtbot, connection)
     calls = window._layout._calls_tab.all_calls_view
 
-    calls._table.selectRow(1)  # ältester Anruf (Sortierung: neueste zuerst)
+    calls._list.setCurrentRow(1)  # ältester Anruf (Sortierung: neueste zuerst)
 
     detail = window._layout._detail
-    assert "Eingehend" in detail.details_label.text()
-    assert "01.06.2026 10:00" in detail.details_label.text()
-    assert "Dauer: 1:05 min" in detail.details_label.text()
-    thread = detail.thread
+    assert "Eingehend" in detail.call_panel.summary_label.text()
+    assert "01.06.2026 10:00" in detail.call_panel.summary_label.text()
+    assert "1:05" in detail.call_panel.summary_label.text()
+    thread = detail
     assert thread._title.text() == "Anna"
     assert thread._notes.text() == "Nachbarin"
     # Verlauf: beide Nummern der Person
-    assert any("Verpasst" in label.text() for label in thread.findChildren(QLabel))
+    assert any(row.type_label.text() == "Verpasst" for row in thread.history_rows)
     assert _buttons(window._layout, "Mobil anrufen")
 
 
@@ -2135,7 +2120,7 @@ def test_classic_anrufen_in_detail_pane_dials_through_gateway(qtbot, connection)
     _contact_with_two_numbers(connection)
     _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
     window, gateway = _classic_window(qtbot, connection)
-    window._layout._calls_tab.all_calls_view._table.selectRow(0)
+    window._layout._calls_tab.all_calls_view._list.setCurrentRow(0)
 
     [button] = _buttons(window._layout, "Privat anrufen")
     button.click()
@@ -2149,12 +2134,65 @@ def test_classic_selecting_voicemail_shows_details_and_person(qtbot, connection)
     window, _gateway = _classic_window(qtbot, connection)
     window._layout.show_section(1)
 
-    window._layout._voicemail_view._table.selectRow(0)
+    window._layout._voicemail_view._list.setCurrentRow(0)
 
     detail = window._layout._detail
-    assert "Anrufbeantworter" in detail.details_label.text()
-    assert detail.thread.person_key == "n+49301234567"
+    assert "Nachricht vom" in detail.voicemail_panel.title_label.text()
+    assert detail.person_key == "n+49301234567"
     assert window._layout._stack.currentIndex() == 1
+
+
+def test_classic_voicemail_badge_and_unseen_row_clear_after_selecting(qtbot, connection):
+    _store_voicemail(connection, "+49301234567", "2026-06-03T09:00:00")
+    window, gateway = _classic_window(qtbot, connection)
+    window._layout.show_section(1)
+    view = window._layout._voicemail_view
+    assert window._layout._nav.badge(1) == "1"
+    assert view._list.item(0).data(ROW_ROLE).unseen
+
+    view._list.setCurrentRow(0)  # Person öffnen markiert die Nachricht auf der Box gelesen
+
+    qtbot.waitUntil(lambda: gateway.count("voicemail_mark_read") == 1, timeout=2000)
+    qtbot.waitUntil(lambda: window._layout._nav.badge(1) == "", timeout=2000)
+    assert not view._list.item(0).data(ROW_ROLE).unseen
+    assert gateway.count("voicemail_delete") == 0
+
+
+def test_classic_voicemail_play_from_detail_pane_never_deletes(qtbot, connection):
+    _store_voicemail(connection, "+49301234567", "2026-06-03T09:00:00")
+    window, gateway = _classic_window(qtbot, connection)
+    window._layout.show_section(1)
+    window._layout._voicemail_view._list.setCurrentRow(0)
+
+    window._layout._detail.voicemail_panel.play_button.click()
+
+    qtbot.waitUntil(lambda: gateway.count("voicemail_audio") == 1, timeout=2000)
+    qtbot.wait(100)
+    assert gateway.count("voicemail_delete") == 0
+
+
+def test_classic_voicemail_delete_from_detail_pane_needs_confirmation(qtbot, connection, mocker):
+    _store_voicemail(connection, "+49301234567", "2026-06-03T09:00:00")
+    window, gateway = _classic_window(qtbot, connection)
+    window._layout.show_section(1)
+    view = window._layout._voicemail_view
+    view._list.setCurrentRow(0)
+    question = mocker.patch(
+        "fritz_callhistory.gui.voicemail_panel.QMessageBox.question",
+        return_value=QMessageBox.StandardButton.No,
+    )
+    panel = window._layout._detail.voicemail_panel
+
+    panel.delete_button.click()
+    qtbot.wait(100)
+    assert gateway.count("voicemail_delete") == 0
+    assert "Fritz!Box" in question.call_args.args[2]
+    assert view._list.count() == 1
+
+    question.return_value = QMessageBox.StandardButton.Yes
+    panel.delete_button.click()
+    qtbot.waitUntil(lambda: gateway.count("voicemail_delete") == 1, timeout=2000)
+    qtbot.waitUntil(lambda: view._list.count() == 0, timeout=2000)
 
 
 def test_classic_selecting_contact_shows_header(qtbot, connection):
@@ -2162,17 +2200,19 @@ def test_classic_selecting_contact_shows_header(qtbot, connection):
     window, _gateway = _classic_window(qtbot, connection)
     window._layout.show_section(2)
 
-    window._layout._phonebook_tab._table.selectRow(0)
+    window._layout._phonebook_tab.contact_list.setCurrentRow(0)
 
-    assert window._layout._detail.thread.person_key == f"c{contact_id}"
+    detail = window._layout._detail
+    assert detail.editing_contact
+    assert detail.contact_editor.contact_id == contact_id
 
 
 def test_classic_section_four_is_backup_placeholder_and_ctrl_4_switches(qtbot, connection):
     window, _gateway = _classic_window(qtbot, connection)
 
-    window._tab_shortcuts[3].activated.emit()
+    window._section_shortcuts[3].activated.emit()
 
-    assert window._layout._nav.item(3).text() == "Sicherung & Import"
+    assert window._layout._nav.label(3) == "Sicherung & Import"
     assert window._layout._stack.currentIndex() == 3
 
 
@@ -2181,7 +2221,7 @@ def test_classic_section_four_is_backup_placeholder_and_ctrl_4_switches(qtbot, c
 
 
 def _seen_baseline(connection):
-    SyncStateRepository(connection).set("missed_calls_last_seen_at", "2026-06-01T00:00:00")
+    SyncStateRepository(connection).set(GLOBAL_SEEN_KEY, "2026-06-01T00:00:00")
 
 
 def _unseen_fixture(connection):
@@ -2224,7 +2264,7 @@ def test_people_opening_person_marks_new_voicemail_read_on_box(qtbot, connection
     window._layout.show_person("n+49301234567")
 
     qtbot.waitUntil(lambda: gateway.count("voicemail_mark_read") == 1)
-    qtbot.waitUntil(lambda: not window.background_tasks.is_running("voicemail-mark-read"))
+    qtbot.waitUntil(lambda: window.background_tasks.is_idle())
     assert gateway.count("voicemail_delete") == 0
     assert "neu)" not in " ".join(_sidebar_labels(window))
 
@@ -2235,12 +2275,12 @@ def test_classic_opening_person_clears_unseen_count_and_mark_all_seen(qtbot, con
     calls_tab = window._layout._calls_tab
     assert calls_tab.new_missed_calls_count == 2
 
-    calls_tab.all_calls_view._table.selectRow(0)  # neuester Anruf: +49 891111111
+    calls_tab.all_calls_view._list.setCurrentRow(0)  # neuester Anruf: +49 891111111
 
     assert calls_tab.new_missed_calls_count == 1
-    assert window._layout._nav.item(0).text() == "Anrufliste (1 neu verpasst)"
+    assert window._layout._nav.badge(0) == "1"
 
-    calls_tab.all_calls_view._mark_seen_button.click()
+    calls_tab.all_calls_view.filter_bar.mark_seen_button.click()
     assert calls_tab.new_missed_calls_count == 0
 
 
@@ -2265,13 +2305,49 @@ def test_running_call_shows_ringing_then_connected_with_label(qtbot, connection,
     window._layout.on_live_ring("1", "+491761111111", "")
     assert not display.isHidden()
     assert display.state_label.text() == "Klingelt"
+    # Vor dem Annehmen ist es noch kein Gespräch.
+    assert display.headline_label.text() == "Eingehender Anruf"
     assert "Anna" in display.label.text()
     assert "+49 176 1111111" in display.label.text()
     assert display.duration_label.text() == "0:00"
 
     window._layout.on_live_connected("1")
     assert display.state_label.text() == "Verbunden"
+    assert display.headline_label.text() == "Gespräch läuft"
     assert "Anna" in display.label.text()
+
+
+@pytest.mark.parametrize(("start", "target"), [("classic", "people"), ("people", "classic")])
+def test_layout_switch_keeps_running_call(qtbot, connection, start, target):
+    window, _gateway = _running_window(qtbot, connection, start)
+    window._on_live_ring("1", "+491761111111", "")
+    window._on_live_connected("1")
+    window._active_calls["1"].connected_at -= timedelta(seconds=75)
+
+    window._switch_layout(target)
+
+    display = window._layout._running_call
+    assert not display.isHidden()
+    assert display.state_label.text() == "Verbunden"
+    # Die Dauer läuft weiter statt nach dem Wechsel bei 0:00 neu zu beginnen.
+    assert display.duration_label.text() in ("1:15", "1:16")
+
+    window._on_live_disconnected("1")
+    assert display.isHidden()
+    window._switch_layout(start)
+    assert window._layout._running_call.isHidden()
+
+
+def test_people_running_call_card_leaves_bottom_bar_free(qtbot, connection):
+    window, _gateway = _running_window(qtbot, connection, "people")
+    window.resize(1000, 700)
+    window.show()
+    qtbot.waitExposed(window)
+
+    window._layout.on_live_ring("1", "+491761111111", "")
+
+    card = window._layout._running_call
+    assert card.geometry().bottom() < window._layout.chrome.geometry().top()
 
 
 @pytest.mark.parametrize("layout", ["classic", "people"])
@@ -2320,7 +2396,7 @@ def test_running_call_click_opens_person(qtbot, connection, layout):
 
     assert blocker.args == [f"c{contact_id}"]
     thread = (
-        window._layout._thread if layout == "people" else window._layout._detail.thread
+        window._layout._thread if layout == "people" else window._layout._detail
     )
     assert thread.person_key == f"c{contact_id}"
 
@@ -2370,7 +2446,7 @@ def _show(window, layout, key):
 
 def _thread_of(window):
     layout = window._layout
-    return layout._thread if hasattr(layout, "_thread") else layout._detail.thread
+    return layout._thread if hasattr(layout, "_thread") else layout._detail
 
 
 def _contact_names(connection):
@@ -2487,9 +2563,8 @@ def test_contact_changes_relabel_calls_list_in_classic(qtbot, connection, mocker
 
     _thread_of(window).save_contact_button.click()
 
-    model = window._layout._calls_tab.all_calls_view._table.model()
-    texts = [str(model.index(0, c).data()) for c in range(model.columnCount())]
-    assert any("Berta" in t for t in texts)
+    view = window._layout._calls_tab.all_calls_view
+    assert view._list.item(0).data(ROW_ROLE).name == "Berta"
 
 
 # --- Sicherung & Import ---
@@ -2526,7 +2601,7 @@ def test_backup_then_restore_round_trip(qtbot, tmp_path, mocker, layout):
 
     window._layout._backup_panel.backup_button.click()
 
-    qtbot.waitUntil(lambda: "Sicherung gespeichert" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "Sicherung gespeichert" in window._layout.message(), timeout=3000)
     assert backup_file.exists()
     assert "1 Anrufe, 1 Nachrichten, 1 Kontakte" in window._layout._backup_panel.last_backup_label.text()
 
@@ -2548,7 +2623,7 @@ def test_backup_then_restore_round_trip(qtbot, tmp_path, mocker, layout):
     assert _count(connection, "calls") == 1
     assert _count(connection, "voicemail_messages") == 1
     assert _count(connection, "phonebook_contacts") == 1
-    assert "wiederhergestellt" in window.statusBar().currentMessage()
+    assert "wiederhergestellt" in window._layout.message()
 
 
 def test_restore_reloads_contacts_section_in_classic(qtbot, tmp_path, mocker):
@@ -2567,7 +2642,7 @@ def test_restore_reloads_contacts_section_in_classic(qtbot, tmp_path, mocker):
     )
     phonebook = window._layout._phonebook_tab
     phonebook.reload()
-    assert phonebook._model.rowCount() == 1
+    assert phonebook.contact_list.count() == 1
     mocker.patch(
         "fritz_callhistory.gui.main_window.QFileDialog.getOpenFileName",
         return_value=(str(backup_file), ""),
@@ -2579,7 +2654,7 @@ def test_restore_reloads_contacts_section_in_classic(qtbot, tmp_path, mocker):
 
     window._layout._backup_panel.restore_button.click()
 
-    assert phonebook._model.rowCount() == 0
+    assert phonebook.contact_list.count() == 0
 
 
 @pytest.mark.parametrize("layout", ["classic", "people"])
@@ -2636,7 +2711,7 @@ def test_backup_cannot_start_while_app_update_installs(qtbot, tmp_path, mocker, 
     window._layout._backup_panel.backup_button.click()
 
     dialog.assert_not_called()
-    assert "Update" in window.statusBar().currentMessage()
+    assert "Update" in window._layout.message()
 
 
 @pytest.mark.parametrize("layout", ["classic", "people"])
@@ -2658,4 +2733,225 @@ def test_backup_runs_as_background_task_with_key_backup(qtbot, tmp_path, mocker,
     window._layout._backup_panel.backup_button.click()
 
     assert started == ["backup"]
-    qtbot.waitUntil(lambda: "Sicherung gespeichert" in window.statusBar().currentMessage(), timeout=3000)
+    qtbot.waitUntil(lambda: "Sicherung gespeichert" in window._layout.message(), timeout=3000)
+
+
+def test_nav_foot_counts_stored_entries(qtbot, connection):
+    _store_call(connection, "+491111111", "2026-06-05T10:00:00")
+    _store_call(connection, "+492222222", "2026-06-06T10:00:00")
+    window = _make_window(connection)
+    qtbot.addWidget(window)
+
+    assert window._layout._nav.foot_text() == "2 Einträge lokal gespeichert"
+
+    _store_call(connection, "+493333333", "2026-06-07T10:00:00")
+    window._layout.reload()
+
+    assert window._layout._nav.foot_text() == "3 Einträge lokal gespeichert"
+
+
+def test_nav_click_switches_section(qtbot, connection):
+    window = _make_window(connection)
+    qtbot.addWidget(window)
+
+    window._layout._nav.button(2).click()
+
+    assert window._layout._stack.currentIndex() == 2
+    assert window._layout._nav.currentRow() == 2
+
+
+def test_running_call_strip_shows_headline_and_open_button(qtbot, connection):
+    window = _make_window(connection)
+    qtbot.addWidget(window)
+    display = window._layout._running_call
+
+    window.show()
+    window._layout.on_live_ring("1", "+49 176 1111111", "")
+
+    assert display.headline_label.text() == "Eingehender Anruf"
+    assert display.open_button.text() == "Verlauf öffnen"
+    assert display.open_button.isVisibleTo(display)
+
+
+def test_classic_filter_state_survives_switch_to_people_and_back(qtbot, connection):
+    from datetime import date
+
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00", call_type=2)
+    window, _gateway = _classic_window(qtbot, connection)
+    bar = window._layout._calls_tab.all_calls_view.filter_bar
+    bar.set_state(search="301", date_from=date(2026, 5, 1), date_to=date(2026, 6, 30), kind="missed")
+
+    window._apply_settings_change(Config(layout="people"))
+    people_state = window._layout.filter_state()
+    assert people_state["search"] == "301"
+    assert people_state["kind"] == "missed"
+    assert people_state["date_from"] == date(2026, 5, 1)
+
+    window._apply_settings_change(Config(layout="classic"))
+    bar = window._layout._calls_tab.all_calls_view.filter_bar
+    assert bar.search_text() == "301"
+    assert bar.kind() == "missed"
+    assert bar.date_to() == date(2026, 6, 30)
+
+
+def test_backup_section_hides_detail_pane_and_restores_it(qtbot, connection):
+    window = _make_window(connection)
+    qtbot.addWidget(window)
+    window.show()
+    layout = window._layout
+    assert layout._detail.isVisibleTo(window)
+
+    layout.show_section(3)
+    assert not layout._detail.isVisibleTo(window)
+
+    layout.show_section(0)
+    assert layout._detail.isVisibleTo(window)
+
+
+def test_backup_panel_has_two_cards_with_actions(qtbot, connection):
+    from fritz_callhistory.gui.backup_panel import BackupPanel
+
+    panel = BackupPanel(connection)
+    qtbot.addWidget(panel)
+
+    cards = panel.cards()
+    assert len(cards) == 2
+    assert panel.backup_button.parent() is cards[0]
+    assert panel.restore_button.parent() is cards[0]
+    assert panel.import_from_box_button.parent() is cards[1]
+    assert panel.import_from_file_button.parent() is cards[1]
+    assert panel.export_to_file_button.parent() is cards[1]
+    assert panel.last_backup_label.text().startswith("Letzte Sicherung:")
+
+
+def test_backup_panel_grid_wraps_cards_when_narrow(qtbot, connection):
+    from fritz_callhistory.gui.backup_panel import BackupPanel
+
+    panel = BackupPanel(connection)
+    qtbot.addWidget(panel)
+    panel.resize(900, 400)
+    panel.show()
+    first, second = panel.cards()
+    assert first.geometry().y() == second.geometry().y()
+
+    panel.resize(300, 600)
+    qtbot.waitUntil(lambda: first.geometry().y() < second.geometry().y())
+
+
+def test_detail_pane_gets_mockup_share_of_width(qtbot, connection):
+    """Liste : Detail startet wie im Mockup bei 1,25 : 1, auch beim Zurückkommen aus
+    "Sicherung & Import" - das Detail wird nicht von der Filterleiste zusammengedrückt."""
+    window = _make_window(connection)
+    qtbot.addWidget(window)
+    window.resize(1400, 900)
+    window.show()
+    qtbot.waitExposed(window)
+    layout = window._layout
+
+    def detail_share() -> float:
+        list_width, detail_width = layout._splitter.sizes()
+        return detail_width / (list_width + detail_width)
+
+    assert detail_share() >= 0.42
+    layout.show_section(3)
+    layout.show_section(0)
+    assert detail_share() >= 0.42
+
+
+# --- Review-Nachträge zu PR #49 ---
+
+
+def test_restore_refused_while_any_background_task_runs(qtbot, tmp_path, mocker):
+    window, _connection = _backup_window(qtbot, tmp_path, "classic")
+    release = threading.Event()
+    # z.B. ein Markieren-als-gelesen, das danach lokal in die Datenbank schreibt
+    window.background_tasks.start(
+        release.wait, window, lambda _r: None, lambda _e: None, key="voicemail-mark-read"
+    )
+    open_dialog = mocker.patch("fritz_callhistory.gui.main_window.QFileDialog.getOpenFileName")
+
+    window._layout._backup_panel.restore_button.click()
+
+    open_dialog.assert_not_called()
+    assert "Wiederherstellen nicht möglich" in window._layout.message()
+    release.set()
+    qtbot.waitUntil(lambda: window.background_tasks.is_idle(), timeout=3000)
+
+
+def test_restore_brings_back_the_global_seen_time_in_classic(qtbot, tmp_path, mocker):
+    from fritz_callhistory.db.connection import connect
+
+    connection = connect(tmp_path / "live.sqlite3")
+    _seen_baseline(connection)
+    _store_call(connection, "+49301234567", "2026-06-02T10:00:00", call_type=2)
+    config = Config(address="", layout="classic")
+    window = MainWindow(connection, config, FakeGateway(config, has_credentials=False))
+    qtbot.addWidget(window)
+    view = window._layout._calls_tab.all_calls_view
+    assert window._layout._calls_tab.new_missed_calls_count == 1
+    backup_file = tmp_path / "sicherung.sqlite"
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QFileDialog.getSaveFileName",
+        return_value=(str(backup_file), ""),
+    )
+    window._layout._backup_panel.backup_button.click()
+    qtbot.waitUntil(lambda: not window.background_tasks.is_running("backup"), timeout=3000)
+    view.filter_bar.mark_seen_button.click()
+    assert window._layout._calls_tab.new_missed_calls_count == 0
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QFileDialog.getOpenFileName",
+        return_value=(str(backup_file), ""),
+    )
+    mocker.patch(
+        "fritz_callhistory.gui.main_window.QMessageBox.question",
+        return_value=QMessageBox.StandardButton.Yes,
+    )
+
+    window._layout._backup_panel.restore_button.click()
+
+    # Die Sicherung kannte den Anruf noch als ungesehen.
+    assert window._layout._calls_tab.new_missed_calls_count == 1
+
+
+@pytest.mark.parametrize("layout", ["classic", "people"])
+def test_opening_second_person_during_mark_read_still_marks_theirs(qtbot, connection, layout):
+    _store_voicemail(connection, "+49301234567", "2026-06-02T10:00:00")
+    _store_voicemail(connection, "+49891111111", "2026-06-02T11:00:00")
+    release = threading.Event()
+
+    def mark_read(message):
+        if message.caller_number == "+49301234567":
+            release.wait()
+
+    config = Config(layout=layout)
+    gateway = FakeGateway(config, has_credentials=True, handlers={"voicemail_mark_read": mark_read})
+    window = MainWindow(connection, config, gateway)
+    qtbot.addWidget(window)
+
+    window._layout.show_person("n+49301234567")
+    window._layout.show_person("n+49891111111")
+
+    qtbot.waitUntil(lambda: gateway.count("voicemail_mark_read") == 2, timeout=3000)
+    release.set()
+    qtbot.waitUntil(lambda: window.background_tasks.is_idle(), timeout=3000)
+
+
+def test_playing_voicemail_in_people_thread_clears_sidebar_new_count(qtbot, connection):
+    _store_call(connection, "+49301234567", "2026-06-01T10:00:00")
+    window, gateway = _people_window(qtbot, connection)
+    # Der Start-Sync lädt danach alles neu - das würde den Fehler verdecken.
+    qtbot.waitUntil(lambda: gateway.count("sync") == 1, timeout=3000)
+    qtbot.waitUntil(lambda: window.background_tasks.is_idle(), timeout=3000)
+    window._layout.show_person("n+49301234567")
+    # Kommt erst nach dem Öffnen dazu (z.B. per Sync), ist also noch neu.
+    _store_voicemail(connection, "+49301234567", "2026-06-02T10:00:00")
+    window._layout.reload()
+    assert any("(1 neu)" in text for text in _sidebar_labels(window))
+    thread = window._layout._thread
+    [bubble] = thread._bubbles.values()
+
+    bubble.play_button.click()
+
+    qtbot.waitUntil(lambda: gateway.count("voicemail_audio") == 1, timeout=2000)
+    qtbot.waitUntil(lambda: not window.background_tasks.is_running("voicemail-audio"))
+    assert not any("neu)" in text for text in _sidebar_labels(window))

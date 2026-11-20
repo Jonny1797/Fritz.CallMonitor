@@ -407,9 +407,14 @@ class LocalPhonebookRepository:
             FROM phonebook_contacts pc
             LEFT JOIN phonebook_contact_numbers pcn ON pcn.phonebook_contact_id = pc.id
             WHERE pc.display_name LIKE ?
-            ORDER BY pc.display_name, pc.id, pcn.id
+               OR EXISTS (
+                   SELECT 1 FROM phonebook_contact_numbers s
+                   WHERE s.phonebook_contact_id = pc.id
+                     AND (s.number_raw LIKE ? OR s.number_normalized LIKE ?)
+               )
+            ORDER BY pc.display_name COLLATE NOCASE, pc.id, pcn.id
             """,
-            (pattern,),
+            (pattern, pattern, pattern),
         ).fetchall()
 
         contacts: dict[int, LocalPhonebookContact] = {}

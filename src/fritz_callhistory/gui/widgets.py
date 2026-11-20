@@ -7,8 +7,17 @@ from datetime import date
 from typing import Any
 
 from PySide6.QtCore import QDate, QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QDateEdit, QLayout, QSizePolicy, QWidget, QWidgetItem
+from PySide6.QtGui import QFont, QFontMetrics, QKeyEvent, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (
+    QDateEdit,
+    QDateTimeEdit,
+    QLabel,
+    QLayout,
+    QLineEdit,
+    QSizePolicy,
+    QWidget,
+    QWidgetItem,
+)
 
 from fritz_callhistory.gui import theme
 
@@ -192,6 +201,11 @@ class FlowLayout(QLayout):
         self.addChildWidget(widget)
         self.addItem(QWidgetItem(widget))
 
+    def insertWidget(self, index: int, widget: QWidget) -> None:
+        self.addChildWidget(widget)
+        self._items.insert(index, QWidgetItem(widget))
+        self.invalidate()
+
     def count(self) -> int:
         return len(self._items)
 
@@ -208,11 +222,13 @@ class FlowLayout(QLayout):
         return True
 
     def heightForWidth(self, width: int) -> int:
-        return self._arrange(QRect(0, 0, width, 0), apply=False)
+        margins = self.contentsMargins()
+        inner = QRect(0, 0, width - margins.left() - margins.right(), 0)
+        return self._arrange(inner, apply=False) + margins.top() + margins.bottom()
 
     def setGeometry(self, rect: QRect) -> None:
         super().setGeometry(rect)
-        self._arrange(rect, apply=True)
+        self._arrange(self.contentsRect(), apply=True)
 
     def sizeHint(self) -> QSize:
         return self.minimumSize()
@@ -220,22 +236,43 @@ class FlowLayout(QLayout):
     def minimumSize(self) -> QSize:
         size = QSize()
         for item in self._items:
+            if item.isEmpty():
+                continue  # verborgene Widgets beanspruchen keinen Platz
             size = size.expandedTo(item.minimumSize())
-        return size
+        margins = self.contentsMargins()
+        return size.grownBy(margins) if not size.isEmpty() else size
+
+    def _lines(self, width: int) -> list[list]:
+        """Teilt die sichtbaren Elemente in Zeilen auf, die in die Breite passen."""
+        lines: list[list] = []
+        x = 0
+        for item in self._items:
+            if item.isEmpty():
+                continue  # verborgene Widgets beanspruchen keinen Platz
+            hint = item.sizeHint()
+            if not lines or (x + hint.width() > width and x > 0):
+                lines.append([])
+                x = 0
+            lines[-1].append(item)
+            x += hint.width() + self._spacing
+        return lines
 
     def _arrange(self, rect: QRect, apply: bool) -> int:
-        x, y, line_height = rect.x(), rect.y(), 0
-        for item in self._items:
-            hint = item.sizeHint()
-            if x + hint.width() > rect.right() + 1 and line_height > 0:
-                x = rect.x()
-                y += line_height + self._spacing
-                line_height = 0
+        """Ordnet die Zeilen an; Elemente einer Zeile stehen vertikal mittig zueinander
+        (sonst stünden niedrige Elemente wie Beschriftungen oben und es entstünde eine
+        Treppe). Gibt die belegte Höhe zurück."""
+        y = rect.y()
+        for line in self._lines(rect.width()):
+            line_height = max(item.sizeHint().height() for item in line)
             if apply:
-                item.setGeometry(QRect(QPoint(x, y), hint))
-            x += hint.width() + self._spacing
-            line_height = max(line_height, hint.height())
-        return y + line_height - rect.y()
+                x = rect.x()
+                for item in line:
+                    hint = item.sizeHint()
+                    top = y + (line_height - hint.height()) // 2
+                    item.setGeometry(QRect(QPoint(x, top), hint))
+                    x += hint.width() + self._spacing
+            y += line_height + self._spacing
+        return max(0, y - self._spacing - rect.y())
 
 
 # Datumsfeld, das "leer" sein darf: das kleinste erlaubte Datum steht für "kein Datum"
@@ -258,16 +295,58 @@ class _OpenOnToday(QObject):
         return False
 
 
+class OptionalDateEdit(QDateEdit):
+    """Datumsfeld mit Kalender-Popup (Kalendersymbol rechts), das leer sein darf.
+
+    Aus dem leeren Zustand heraus beginnt jede Eingabe beim heutigen Tag statt beim
+    01.01.2000: Pfeiltasten/Mausrad springen auf heute, getippte Ziffern überschreiben
+    den Tag von heute. Ein Punkt direkt nach einem vollständig getippten Abschnitt wird
+    geschluckt (Qt springt dann schon selbst weiter), damit "15.03.2025" funktioniert."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._auto_advanced = False
+        self.setCalendarPopup(True)
+        self.setDisplayFormat("dd.MM.yyyy")
+        self.setMinimumDate(_EMPTY_DATE)
+        self.setSpecialValueText("tt.mm.jjjj")
+        self.setDate(_EMPTY_DATE)
+        # So hoch wie ein Textfeld (z. B. die Suche daneben); QDateEdit wäre sonst höher.
+        self.setFixedHeight(QLineEdit().sizeHint().height())
+        # Der Kalender liegt in einem eigenen Popup-Fenster; dessen Anzeigen wird beobachtet.
+        self.calendarWidget().window().installEventFilter(_OpenOnToday(self))
+
+    def _is_empty(self) -> bool:
+        return self.date() == _EMPTY_DATE
+
+    def _start_today(self) -> None:
+        self.setDate(QDate.currentDate())
+        self.setSelectedSection(QDateTimeEdit.Section.DaySection)
+
+    def stepBy(self, steps: int) -> None:  # noqa: N802 (Qt-Name)
+        if self._is_empty():
+            self._start_today()
+            return
+        super().stepBy(steps)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt-Name)
+        text = event.text()
+        if text.isdigit():
+            if self._is_empty():
+                self._start_today()
+            section = self.currentSection()
+            super().keyPressEvent(event)
+            self._auto_advanced = self.currentSection() != section
+            return
+        if text == "." and self._auto_advanced:
+            self._auto_advanced = False
+            return
+        self._auto_advanced = False
+        super().keyPressEvent(event)
+
+
 def optional_date_edit() -> QDateEdit:
-    edit = QDateEdit()
-    edit.setCalendarPopup(True)
-    edit.setDisplayFormat("dd.MM.yyyy")
-    edit.setMinimumDate(_EMPTY_DATE)
-    edit.setSpecialValueText("tt.mm.jjjj")
-    edit.setDate(_EMPTY_DATE)
-    # Der Kalender liegt in einem eigenen Popup-Fenster; dessen Anzeigen wird beobachtet.
-    edit.calendarWidget().window().installEventFilter(_OpenOnToday(edit))
-    return edit
+    return OptionalDateEdit()
 
 
 def date_value(edit: QDateEdit) -> date | None:
@@ -276,3 +355,28 @@ def date_value(edit: QDateEdit) -> date | None:
 
 def set_date_value(edit: QDateEdit, value: date | None) -> None:
     edit.setDate(_EMPTY_DATE if value is None else QDate(value.year, value.month, value.day))
+
+
+def section_title(text: str) -> QLabel:
+    """Abschnittsüberschrift (.sec-title im Mockup): 12px, Großbuchstaben, gesperrt, gedämpft."""
+    label = QLabel(text)
+    font = theme.sans_font(12, QFont.Weight.DemiBold)
+    font.setCapitalization(QFont.Capitalization.AllUppercase)
+    font.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 105)
+    label.setFont(font)
+    theme.set_role(label, "muted")
+    return label
+
+
+class StatusLabel(QLabel):
+    """Kleine Statuszeile, die ohne Text nicht sichtbar ist (und keinen Abstand belegt)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWordWrap(True)
+        theme.set_role(self, "small")
+        self.hide()
+
+    def setText(self, text: str) -> None:  # noqa: N802 (Qt-Name)
+        super().setText(text)
+        self.setVisible(bool(text))

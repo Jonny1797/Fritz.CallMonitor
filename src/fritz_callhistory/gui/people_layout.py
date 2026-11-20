@@ -28,18 +28,12 @@ from fritz_callhistory.db.repository import SyncStateRepository
 from fritz_callhistory.fritz import call_types
 from fritz_callhistory.gui import theme
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
-from fritz_callhistory.gui.backup_panel import BackupPanel
 from fritz_callhistory.gui.contact_edit_dialog import ContactEditDialog
 from fritz_callhistory.gui.main_layout import MainLayout
+from fritz_callhistory.gui.window_chrome import ChromeBar
 from fritz_callhistory.gui.models import install_debounced_search
-from fritz_callhistory.gui.person_list import (
-    ROW_ROLE,
-    PersonRow,
-    PersonRowDelegate,
-    detail_text,
-    format_when,
-    kind_of,
-)
+from fritz_callhistory.gui.format import detail_text, format_when, kind_of
+from fritz_callhistory.gui.person_list import ROW_ROLE, PersonRow, PersonRowDelegate
 from fritz_callhistory.gui.person_thread import PersonThread
 from fritz_callhistory.gui.running_call import RunningCallDisplay
 from fritz_callhistory.gui.widgets import (
@@ -53,6 +47,7 @@ from fritz_callhistory.gui.phonebook_view import PhonebookTab
 from fritz_callhistory.sync.box_gateway import BoxGateway
 from fritz_callhistory.sync.caller_directory import CallerDirectory
 from fritz_callhistory.sync.history import (
+    GLOBAL_SEEN_KEY,
     HistoryFilter,
     PersonSummary,
     entries,
@@ -103,7 +98,7 @@ class PeopleLayout(MainLayout):
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText("Name oder Nummer")
         self.search_edit.setClearButtonEnabled(True)
-        self.search_edit.addAction(
+        self._search_action = self.search_edit.addAction(
             theme.icon("search", "muted"), QLineEdit.ActionPosition.LeadingPosition
         )
         self._search_timer = install_debounced_search(self.search_edit, self._on_filter_changed)
@@ -144,12 +139,10 @@ class PeopleLayout(MainLayout):
         self.mark_all_seen_button.setProperty("size", "small")
         self.mark_all_seen_button.clicked.connect(self.mark_all_seen)
         self.new_contact_button = QPushButton("Kontakt")
-        self.new_contact_button.setIcon(theme.icon("plus", "accent-fg"))
         self.new_contact_button.setProperty("variant", "primary")
         self.new_contact_button.clicked.connect(self._on_new_contact_clicked)
 
-        brand_icon = QLabel()
-        brand_icon.setPixmap(theme.icon_pixmap("phone", "fg", 16))
+        self._brand_icon = brand_icon = QLabel()
         brand = QLabel("Anrufverlauf")
         brand.setProperty("role", "brand")
         brand_row = QHBoxLayout()
@@ -211,6 +204,7 @@ class PeopleLayout(MainLayout):
         self._thread.reset_filter_requested.connect(self.reset_filters)
         self._thread.contact_changed.connect(self._on_contact_changed)
         self._thread.person_seen.connect(lambda: self._refresh_sidebar())
+        self._thread.messages_marked_read.connect(lambda: self._refresh_sidebar())
         self._right = QStackedWidget()
         self._right.addWidget(self._placeholder)
         self._right.addWidget(self._thread)
@@ -222,30 +216,19 @@ class PeopleLayout(MainLayout):
         self._phonebook_tab.setParent(self)
         self._phonebook_tab.hide()
         self._phonebook_tab.contacts_changed.connect(self.reload)
-        self._phonebook_tab.import_from_box_availability_changed.connect(
-            self.import_from_box_availability_changed
-        )
-        self._backup_panel = BackupPanel(connection)
-        self._backup_panel.backup_requested.connect(self.backup_requested)
-        self._backup_panel.restore_requested.connect(self.restore_requested)
-        self._backup_panel.import_from_box_requested.connect(self.box_import_requested)
-        self._backup_panel.import_from_file_requested.connect(self.import_from_file)
-        self._backup_panel.export_to_file_requested.connect(self.export_to_file)
-        self._backup_panel.set_import_from_box_enabled(self._phonebook_tab.can_import_from_box)
+        self._backup_panel = self._make_backup_panel(connection, self._phonebook_tab)
         self._backup_dialog = QDialog(self)
         self._backup_dialog.setWindowTitle("Sicherung & Import")
+        self._backup_dialog.resize(640, 380)
         QVBoxLayout(self._backup_dialog).addWidget(self._backup_panel)
         self.backup_button = QPushButton("Sicherung && Import")
-        self.backup_button.setIcon(theme.icon("archive", "muted"))
+        self._apply_icons()
+        theme.signals.changed.connect(self._apply_icons)
         self.backup_button.setProperty("variant", "ghost")
         self.backup_button.setProperty("size", "small")
         self.backup_button.clicked.connect(self._backup_dialog.show)
-        status_strip = QFrame()
-        status_strip.setObjectName("statusStrip")
-        status = QHBoxLayout(status_strip)
-        status.setContentsMargins(14, 4, 14, 4)
-        status.addStretch(1)
-        status.addWidget(self.backup_button)
+        self.chrome = ChromeBar(header=False)
+        self.chrome.add_trailing_widget(self.backup_button)
 
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
@@ -256,7 +239,7 @@ class PeopleLayout(MainLayout):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addLayout(body, 1)
-        layout.addWidget(status_strip)
+        layout.addWidget(self.chrome)
 
         # Schwebende Karte unten rechts, solange ein Anruf läuft.
         self._running_call = RunningCallDisplay(connection, floating=True)
@@ -365,7 +348,7 @@ class PeopleLayout(MainLayout):
 
     def mark_all_seen(self) -> None:
         """"Alle als gesehen markieren": verschiebt den globalen Zeitpunkt auf jetzt."""
-        SyncStateRepository(self._conn).set("missed_calls_last_seen_at", datetime.now().isoformat())
+        SyncStateRepository(self._conn).set(GLOBAL_SEEN_KEY, datetime.now().isoformat())
         self.reload()
 
     @staticmethod
@@ -400,6 +383,13 @@ class PeopleLayout(MainLayout):
             return
         self._thread.show_person(current.data(_KEY_ROLE))
         self._right.setCurrentWidget(self._thread)
+
+    def _apply_icons(self) -> None:
+        """Icons setzen; läuft beim Aufbau und bei jedem Designwechsel."""
+        self._search_action.setIcon(theme.icon("search", "muted"))
+        self.new_contact_button.setIcon(theme.icon("plus", "accent-fg"))
+        self._brand_icon.setPixmap(theme.icon_pixmap("phone", "fg", 16))
+        self.backup_button.setIcon(theme.icon("archive", "muted"))
 
     def reload(self) -> None:
         self._backup_panel.refresh()
@@ -496,13 +486,16 @@ class PeopleLayout(MainLayout):
         self._right.setCurrentWidget(self._thread)
 
     # Live calls: nur die laufende Anzeige (die Chronik zeigt gespeicherte Einträge)
-    def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
+    def on_live_ring(
+        self, connection_id: str, caller_number: str, called_number: str,
+        at: datetime | None = None,
+    ) -> None:
         self._live_ids.add(connection_id)
-        self._running_call.ring(connection_id, caller_number)
+        self._running_call.ring(connection_id, caller_number, at)
         self._place_running_call()
 
-    def on_live_connected(self, connection_id: str) -> None:
-        self._running_call.connected(connection_id)
+    def on_live_connected(self, connection_id: str, at: datetime | None = None) -> None:
+        self._running_call.connected(connection_id, at)
         self._place_running_call()
 
     def on_live_disconnected(self, connection_id: str) -> None:
@@ -520,12 +513,15 @@ class PeopleLayout(MainLayout):
         card = self._running_call
         card.adjustSize()
         card.resize(max(card.sizeHint().width(), 320), card.sizeHint().height())
-        card.move(self.width() - card.width() - 16, self.height() - card.height() - 16)
+        # Über der unteren Leiste, damit Sicherung und Menü bedienbar bleiben.
+        card.move(self.width() - card.width() - 16, self.chrome.y() - card.height() - 16)
         card.raise_()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        if self._running_call.isVisible():
+        # isHidden statt isVisible: beim Nachspielen nach einem Wechsel ist die Anordnung
+        # selbst noch nicht sichtbar, die Karte muss trotzdem neu platziert werden.
+        if not self._running_call.isHidden():
             self._place_running_call()
 
     def refresh_backup_info(self) -> None:
@@ -535,6 +531,9 @@ class PeopleLayout(MainLayout):
     @property
     def can_import_from_box(self) -> bool:
         return self._phonebook_tab.can_import_from_box
+
+    def refresh_import_from_box_enabled(self) -> None:
+        self._backup_panel.set_import_from_box_enabled(self._phonebook_tab.can_import_from_box)
 
     def import_from_file(self) -> None:
         self._phonebook_tab.import_from_file()

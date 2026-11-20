@@ -61,3 +61,21 @@ def test_layout_roundtrip(tmp_path):
     save(Config(layout="people"), path)
 
     assert load(path).layout == "people"
+
+
+def test_appearance_defaults_to_system():
+    assert Config().appearance == "system"
+
+
+def test_unknown_appearance_falls_back_to_system(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text('appearance = "bunt"\n')
+
+    assert load(path).appearance == "system"
+
+
+def test_appearance_roundtrip(tmp_path):
+    path = tmp_path / "config.toml"
+    save(Config(appearance="dark"), path)
+
+    assert load(path).appearance == "dark"

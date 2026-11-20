@@ -6,16 +6,14 @@ Tests); gezeichnet wird ausschließlich aus der ``PersonRow`` in ``ROW_ROLE``.""
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import QModelIndex, QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
-from fritz_callhistory.fritz import call_types
 from fritz_callhistory.gui import theme
+from fritz_callhistory.gui.format import initials
 from fritz_callhistory.gui.widgets import badge_width, paint_badge
 
 ROW_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -40,60 +38,6 @@ class PersonRow:
 
 
 _KIND_TOKENS = {"in": "in", "out": "out", "missed": "missed", "rejected": "rej", "vm": "vm"}
-
-
-def kind_of(call_type: int | None) -> str:
-    if call_type is None:
-        return "vm"
-    if call_types.is_missed(call_type):
-        return "missed"
-    if call_types.is_outgoing(call_type):
-        return "out"
-    if call_type == call_types.CallType.REJECTED:
-        return "rejected"
-    return "in"
-
-
-def kind_label(call_type: int | None) -> str:
-    return "Anrufbeantworter" if call_type is None else call_types.label(call_type)
-
-
-def format_duration(seconds: int | None) -> str:
-    if seconds is None:
-        return "—"
-    hours, rest = divmod(seconds, 3600)
-    minutes, secs = divmod(rest, 60)
-    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
-
-
-def detail_text(call_type: int | None, duration: int | None) -> str:
-    """"Verpasst", "Eingehend · 3:04", "Anrufbeantworter · 0:52" (Dauer nur, wenn sinnvoll)."""
-    text = kind_label(call_type)
-    if kind_of(call_type) in ("in", "out", "vm") and duration is not None:
-        text += f" · {format_duration(duration)}"
-    return text
-
-
-def format_when(value: str, today: date | None = None) -> str:
-    """Heute nur die Uhrzeit, gestern "Gestern HH:MM", sonst "TT.MM. HH:MM"."""
-    try:
-        when = datetime.fromisoformat(value)
-    except ValueError:
-        return value
-    today = today or date.today()
-    clock = when.strftime("%H:%M")
-    if when.date() == today:
-        return clock
-    if when.date() == today - timedelta(days=1):
-        return f"Gestern {clock}"
-    return f"{when.strftime('%d.%m.')} {clock}"
-
-
-def initials(name: str) -> str:
-    if re.match(r"^[+\d]", name):
-        return "#"
-    words = [w for w in name.split() if w[:1].isalpha()]
-    return "".join(w[0] for w in words[:2]).upper() or "?"
 
 
 class PersonRowDelegate(QStyledItemDelegate):

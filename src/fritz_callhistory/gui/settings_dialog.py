@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 
 from fritz_callhistory import config as config_module
 from fritz_callhistory.config import Config
+from fritz_callhistory.gui import theme
 
 _MIN_SYNC_INTERVAL_MINUTES = 1
 _MAX_SYNC_INTERVAL_MINUTES = 1440
@@ -63,6 +64,13 @@ class SettingsDialog(QDialog):
         self._layout_combo.addItem("Drei Spalten", "classic")
         self._layout_combo.addItem("Personen", "people")
         self._layout_combo.setCurrentIndex(max(0, self._layout_combo.findData(config.layout)))
+        self._appearance_combo = QComboBox()
+        self._appearance_combo.addItem("System", "system")
+        self._appearance_combo.addItem("Hell", "light")
+        self._appearance_combo.addItem("Dunkel", "dark")
+        self._appearance_combo.setCurrentIndex(
+            max(0, self._appearance_combo.findData(config.appearance))
+        )
 
         self._phonebook_explanation_label = QLabel(
             "Legt fest, welche Telefonbücher der Box für die Namensauflösung "
@@ -98,6 +106,7 @@ class SettingsDialog(QDialog):
         form = QFormLayout()
         form.addRow("Sync-Intervall", self._interval_spin)
         form.addRow("Anordnung", self._layout_combo)
+        form.addRow("Darstellung", self._appearance_combo)
         form.addRow(self._popup_checkbox)
         form.addRow(self._minimize_to_tray_checkbox)
 
@@ -106,8 +115,11 @@ class SettingsDialog(QDialog):
         )
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
+        theme.style_button_box(buttons)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 18)
+        layout.setSpacing(14)
         layout.addLayout(form)
         layout.addWidget(phonebook_box)
         layout.addWidget(buttons)
@@ -192,6 +204,7 @@ class SettingsDialog(QDialog):
             minimize_to_tray_on_close=self._minimize_to_tray_checkbox.isChecked(),
             phonebook_ids=phonebook_ids,
             layout=self._layout_combo.currentData(),
+            appearance=self._appearance_combo.currentData(),
         )
         config_module.save(new_config)
         return new_config
