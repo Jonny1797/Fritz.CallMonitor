@@ -9,6 +9,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- New "Sicherung & Import" area (a section in "Drei Spalten", a dialog opened from the bottom of
+  "Personen"). "Jetzt sichern …" saves a complete copy of your local data (calls, voicemails,
+  Telefonbuch) to a file you choose, named `anrufverlauf-<date>.sqlite` by default, while the
+  window stays usable; it shows when the last backup was made and how much it contained.
+  "Wiederherstellen …" checks the file first and refuses files that are not a backup of this app
+  or come from a newer version, then, after a confirmation, replaces your local data with the
+  backup (backups from older versions are upgraded) and refreshes all lists. The Telefonbuch
+  import and export and "Von Box importieren …" are available there too.
+- Telefonbuch contacts can be managed right where a person is shown, in both layouts: "Bearbeiten"
+  and "Löschen" in the header of a person who is in the Telefonbuch, and "Als Kontakt speichern"
+  for a caller who is not (the form opens with that number filled in). "Personen" also has a
+  "+ Kontakt" button in the sidebar. Adding a number to a contact merges that number's history
+  into the person, and deleting a contact (after a confirmation) keeps all entries, which are then
+  shown by number. Names update immediately in all lists. The form says that changes stay in the
+  app and don't change the Fritz!Box's Telefonbuch.
+- While a call is ringing or connected, both layouts show it prominently: a green bar across the
+  window in "Drei Spalten", a floating card at the bottom right in "Personen". It shows the
+  caller's name, the number, "Klingelt" or "Verbunden" and a duration that ticks every second,
+  whatever you have open. Clicking it opens that person. It disappears when the call ends.
+- New setting "Anordnung" under "Einstellungen…": "Drei Spalten" (the familiar tabs, still the
+  default) or "Personen". "Personen" shows a sidebar of people sorted by their latest activity,
+  each with their name, the type and time of the last call or voicemail; a person's several
+  numbers appear as one entry. The layout switches immediately without a restart, running syncs
+  and downloads keep going, and the choice is remembered.
+- "Personen": selecting a person shows their history as a chat-style thread, newest at the bottom:
+  incoming calls on the left, outgoing calls on the right (with duration, time and device),
+  missed and rejected calls as centered notes, and voicemails as bubbles with play/pause, seek and
+  position. Days are separated ("Heute", "Gestern", date). The header shows the name, all numbers
+  with their type (Default number first), notes and an "Anrufen" button per number (none for
+  anonymous callers). Playing a voicemail never deletes it; "Löschen" asks for confirmation first.
+- "Personen": the sidebar now has filters that narrow the whole list of people: a search by name
+  or number (typing "0171…" also finds "+49 171…"), a type filter (Alle / Neu / Verpasst / AB;
+  "Verpasst" does not include rejected calls, "Neu" does not filter yet), quick date choices
+  (Alles / Heute / Gestern / 7 Tage / 30 Tage) plus from/to dates, and a "Personen" / "Chronik"
+  switch that lists all entries chronologically (click one to open the person). People without
+  entries in the chosen period disappear. A "Filter aktiv" hint with "Alle Filter zurücksetzen"
+  shows when a filter is on, and the open history is limited to the same dates. Search and dates
+  are kept when you switch the layout; "/" and Ctrl+F focus the search.
+- Unseen entries: missed calls (not rejected ones) and new voicemails are highlighted and counted.
+  Opening a person marks everything of theirs as seen (and marks their new voicemails as read on
+  the Fritz!Box), so the highlight is gone the next time you look. "Personen" shows bold people
+  with a "(n neu)" badge, a count on the "Neu" filter (which now really shows only unseen entries)
+  and outlined entries in the thread; "Drei Spalten" highlights the rows and counts them in the
+  navigation. "Alle als gesehen markieren" clears everything at once. Older versions of the app
+  keep working with the same database.
+- "Drei Spalten" now has a navigation column on the left ("Anrufliste", "Anrufbeantworter",
+  "Kontakte", "Sicherung & Import" – the last one is still empty) instead of tabs, switchable with
+  Ctrl+1…4, and a detail pane on the right. Selecting a call, voicemail or contact shows the
+  person's name, numbers, notes and an "Anrufen" button per number, the details of the selected
+  call (type, time, duration, device, port) and the person's full history across all of their
+  numbers. The "Gruppieren" switch in the call list is now called "Nach Person gruppieren".
 - "Hilfe → Nach Updates suchen…" checks GitHub for a newer Release (only when triggered) and shows
   the release notes. "Jetzt aktualisieren" downloads the matching file with a cancellable progress
   dialog, verifies it against the Release's `SHA256SUMS`, swaps it in place of the running file and
@@ -24,6 +75,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- New look, taken from the UI mockup: one colour scheme for the whole app (light or dark,
+  following the system), the IBM Plex fonts (bundled), and rounded, thin-bordered buttons,
+  inputs and switches. The "Personen" sidebar is redesigned: an accent "+ Kontakt" button,
+  search with an icon, "Personen | Chronik" and "Alle | Neu | Verpasst | AB" switches with a
+  count badge, date chips, and date fields that can stay empty ("tt.mm.jjjj"). Each person
+  shows an avatar with initials, the last activity with a coloured icon and its duration, the
+  time and a badge for unseen entries. "Filter aktiv" and "Alle als gesehen markieren" only
+  appear when they apply. New missed calls are marked in the theme's red, unseen entries in
+  the history get an accent ring instead of an orange frame, and the running call uses the
+  theme's colours.
 - Release pipeline: the build fails if the built version differs from the tag, and every Release
   publishes a `SHA256SUMS` file (also mirrored to Forgejo).
 - The app version is now derived from the git tag (setuptools-scm) instead of `pyproject.toml`;

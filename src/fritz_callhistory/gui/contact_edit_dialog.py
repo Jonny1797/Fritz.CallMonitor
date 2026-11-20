@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
@@ -85,8 +86,14 @@ class ContactEditDialog(QDialog):
         buttons.accepted.connect(self._on_accept_clicked)
         buttons.rejected.connect(self.reject)
 
+        note = QLabel(
+            "Änderungen bleiben in der App und ändern nicht das Telefonbuch der Fritz!Box."
+        )
+        note.setWordWrap(True)
+
         layout = QVBoxLayout(self)
         layout.addLayout(form)
+        layout.addWidget(note)
         layout.addWidget(buttons)
 
     def _add_number_row(

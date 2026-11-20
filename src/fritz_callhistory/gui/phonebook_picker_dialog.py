@@ -42,7 +42,7 @@ class PhonebookPickerDialog(QDialog):
 
         self._error_label = QLabel("")
         self._error_label.setWordWrap(True)
-        self._error_label.setStyleSheet("color: red;")
+        self._error_label.setProperty("role", "error")
         self._error_label.setVisible(False)
 
         self._checkbox_layout = QVBoxLayout()

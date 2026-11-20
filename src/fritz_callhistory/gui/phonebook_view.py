@@ -64,6 +64,7 @@ _IMPORT_KEY = "box-import"
 class PhonebookTab(QWidget):
     contacts_changed = Signal()
     call_requested = Signal(str)
+    contact_selected = Signal(int)
     import_from_box_availability_changed = Signal(bool)
 
     def __init__(
@@ -106,6 +107,7 @@ class PhonebookTab(QWidget):
         self._table = QTableView()
         configure_table(self._table, self._proxy)
         self._table.doubleClicked.connect(lambda _index: self._on_edit_clicked())
+        self._table.selectionModel().selectionChanged.connect(self._emit_contact_selected)
         install_phonebook_call_context_menu(
             self._table, self._proxy, self._model.contact_at, self.call_requested.emit
         )
@@ -131,6 +133,11 @@ class PhonebookTab(QWidget):
         source_row = self._proxy.mapToSource(indexes[0]).row()
         return self._model.contact_at(source_row).id
 
+    def _emit_contact_selected(self, *_args) -> None:
+        contact_id = self._selected_contact_id()
+        if contact_id is not None:
+            self.contact_selected.emit(contact_id)
+
     def focus_search(self) -> None:
         focus_search_edit(self._search_edit)
 
@@ -141,6 +148,10 @@ class PhonebookTab(QWidget):
         number = default_or_first_number(self._model.contact_at(row))
         if number is not None:
             self.call_requested.emit(number)
+
+    def reload(self) -> None:
+        """Liste neu laden (z.B. nach einer Änderung aus der Personenansicht)."""
+        self._reload()
 
     def _after_local_change(self) -> None:
         self._reload()

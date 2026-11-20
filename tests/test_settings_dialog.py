@@ -173,3 +173,16 @@ def test_save_with_all_phonebooks_checked_produces_empty_sentinel(qtbot, mocker)
     updated = dialog.save(Config())
 
     assert updated.phonebook_ids == []
+
+
+def test_layout_choice_is_prefilled_and_saved(qtbot, mocker):
+    mocker.patch("fritz_callhistory.gui.settings_dialog.config_module.save")
+    dialog = SettingsDialog(Config(layout="people"))
+    qtbot.addWidget(dialog)
+    assert dialog._layout_combo.currentData() == "people"
+
+    dialog._layout_combo.setCurrentIndex(dialog._layout_combo.findData("classic"))
+
+    assert dialog.save(Config(layout="people")).layout == "classic"
+    assert dialog._layout_combo.itemText(0) == "Drei Spalten"
+    assert dialog._layout_combo.itemText(1) == "Personen"

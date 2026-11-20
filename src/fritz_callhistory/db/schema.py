@@ -28,3 +28,8 @@ def migrate(connection: sqlite3.Connection) -> None:
         connection.executescript(sql)
         connection.execute(f"PRAGMA user_version = {version}")
     connection.commit()
+
+
+def latest_version() -> int:
+    """Höchste bekannte Schema-Version (Nummer der letzten Migration)."""
+    return max(version for version, _ in _migrations())

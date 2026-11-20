@@ -536,6 +536,16 @@ class LocalPhonebookRepository:
             entries.setdefault(row["number_normalized"], (row["display_name"], row["notes"]))
         return entries
 
+    def contact_ids_by_number(self) -> dict[str, int]:
+        """number_normalized -> id des besitzenden Kontakts (niedrigste id gewinnt)."""
+        ids: dict[str, int] = {}
+        for row in self._conn.execute(
+            "SELECT number_normalized, phonebook_contact_id FROM phonebook_contact_numbers "
+            "ORDER BY phonebook_contact_id"
+        ):
+            ids.setdefault(row["number_normalized"], row["phonebook_contact_id"])
+        return ids
+
     def find_by_number(self, number_normalized: str) -> LocalPhonebookContact | None:
         """Gibt den vollen Kontakt zur Nummer zurück - für den
         Doppelklick-auf-Nummer-Einstiegspunkt (gui/phonebook_view.py's
@@ -655,6 +665,27 @@ class SyncStateRepository:
             ON CONFLICT (key) DO UPDATE SET value = excluded.value
             """,
             (key, value),
+        )
+        self._conn.commit()
+
+
+class PersonSeenRepository:
+    """Pro Person "gesehen bis" (Tabelle person_seen); Schlüssel wie in sync/history.py."""
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._conn = connection
+
+    def all(self) -> dict[str, str]:
+        rows = self._conn.execute("SELECT person_key, seen_until FROM person_seen").fetchall()
+        return {row["person_key"]: row["seen_until"] for row in rows}
+
+    def set(self, person_key: str, seen_until: str) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO person_seen (person_key, seen_until) VALUES (?, ?)
+            ON CONFLICT (person_key) DO UPDATE SET seen_until = excluded.seen_until
+            """,
+            (person_key, seen_until),
         )
         self._conn.commit()
 

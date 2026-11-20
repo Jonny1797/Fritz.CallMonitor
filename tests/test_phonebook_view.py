@@ -330,7 +330,7 @@ def test_adding_local_contact_renames_matching_call_history_contact(qtbot, conne
         notes=None,
         numbers=[("0171 2345678", "+491234567", "mobile", False)],
     )
-    window._phonebook_tab._after_local_change()
+    window._layout._phonebook_tab._after_local_change()
 
     assert contacts_repo.get(contact_id).display_name == "Neu Erkannt"
 

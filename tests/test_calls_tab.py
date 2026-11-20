@@ -45,7 +45,7 @@ def test_untoggling_gruppieren_shows_all_calls_view_again(qtbot, connection):
     tab._set_grouped(False)
 
     assert tab._stack.currentWidget() is tab.all_calls_view
-    assert tab._group_toggle.text() == "Gruppieren"
+    assert tab._group_toggle.text() == "Nach Person gruppieren"
 
 
 def test_selecting_from_all_calls_switches_to_grouped_mode_and_selects_contact(qtbot, connection):

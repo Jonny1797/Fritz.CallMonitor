@@ -16,6 +16,10 @@ _Avoid_: contact (for this meaning)
 An entry the user maintains in the local Telefonbuch, with a name, notes and one or more numbers.
 _Avoid_: local contact, phonebook entry
 
+**Person**:
+What the history is grouped by: a Telefonbuch contact with all of its numbers, otherwise a single Caller not in the Telefonbuch; all anonymous Callers together form one Person.
+_Avoid_: contact (for this meaning), user
+
 **Default number**:
 The number of a Telefonbuch contact the user marked as preferred; a contact has at most one, and may have none.
 _Avoid_: primary number, main number
@@ -51,6 +55,10 @@ _Avoid_: unanswered call
 **Counterparty number**:
 The other side's number on a call: the called number for outgoing calls, the caller's number otherwise.
 _Avoid_: remote number, call number
+
+**Unseen**:
+A Missed call that is newer than both the global "gesehen" time and the "seen until" time of its Person, or a voicemail the Fritz!Box still marks as new. Opening a Person sets their "seen until" to now; Eingehend, Ausgehend and Abgelehnt are never unseen.
+_Avoid_: new (alone), unread
 
 **Live call**:
 An incoming call seen by the call monitor that the call history doesn't contain yet. It is Klingelt, then Verbunden once answered; after it ends it shows as Verpasst (never answered) or Eingehend (answered) until the next sync brings the real entry.

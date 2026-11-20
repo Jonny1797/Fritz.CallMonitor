@@ -20,6 +20,8 @@ datas = [(str(p), "fritz_callhistory/db/migrations") for p in migrations_dir.glo
 # gui/icon.py liest icon.svg zur Laufzeit ebenso über importlib.resources (Fenster-/
 # Tray-Icon) - gleicher Grund wie bei den Migrationen oben.
 datas += [(str(assets_dir / "icon.svg"), "fritz_callhistory/assets")]
+# gui/theme.py lädt die gebündelten IBM-Plex-Schriften ebenso über importlib.resources.
+datas += [(str(p), "fritz_callhistory/assets/fonts") for p in (assets_dir / "fonts").glob("*")]
 # version.py liest die Version über importlib.metadata - ohne die kopierten Paket-Metadaten
 # kennt die gefrorene App ihre Version nicht (Über-Dialog zeigt 0.0.0).
 datas += copy_metadata("fritz-callhistory")

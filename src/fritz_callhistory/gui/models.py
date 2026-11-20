@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Any
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt, QTimer
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QHeaderView, QLineEdit, QMenu, QTableView, QWidget
 
 from fritz_callhistory.db.repository import (
@@ -19,6 +19,7 @@ from fritz_callhistory.db.repository import (
     VoicemailMessageRecord,
 )
 from fritz_callhistory.fritz.call_types import counterparty_number, is_missed
+from fritz_callhistory.gui import theme
 from fritz_callhistory.fritz.call_types import display as call_type_display
 from fritz_callhistory.gui.live_calls import LiveCall
 from fritz_callhistory.sync.caller_directory import CallerIdentity
@@ -276,7 +277,7 @@ class TableModel(QAbstractTableModel):
                 font = QFont()
                 font.setBold(True)
                 return font
-            return QColor(Qt.GlobalColor.red)
+            return theme.color("missed")
         if role != Qt.ItemDataRole.DisplayRole:
             return None
         return self._columns[index.column()].display(row)
@@ -339,6 +340,8 @@ class AllCallsListModel(TableModel):
     ) -> None:
         super().__init__(ALL_CALLS_COLUMNS, calls, row_emphasis=self._is_new_missed)
         self._last_seen_at = last_seen_at
+        # Gesehen-bis der Person je Anruf (None = keiner); gesetzt von AllCallsView.
+        self._person_seen_until: Callable[[AllCallsRow], str | None] = lambda call: None
 
     def set_calls(self, calls: list[AllCallsRow]) -> None:
         self._set_items(calls)
@@ -354,17 +357,17 @@ class AllCallsListModel(TableModel):
                 [Qt.ItemDataRole.FontRole, Qt.ItemDataRole.ForegroundRole],
             )
 
+    def set_person_seen_until(self, lookup: Callable[[AllCallsRow], str | None]) -> None:
+        self._person_seen_until = lookup
+
     def call_at(self, row: int) -> AllCallsRow:
         return self._item_at(row)
 
     def _is_new_missed(self, call: AllCallsRow) -> bool:
+        seen = max(self._last_seen_at or "", self._person_seen_until(call) or "") or None
         if isinstance(call, LiveCall):
-            return call.is_new_missed(self._last_seen_at)
-        return (
-            is_missed(call.call_type)
-            and self._last_seen_at is not None
-            and call.call_date > self._last_seen_at
-        )
+            return call.is_new_missed(seen)
+        return is_missed(call.call_type) and seen is not None and call.call_date > seen
 
 
 def voicemail_caller_display(message: VoicemailMessageRecord) -> str:

@@ -6,26 +6,27 @@ from __future__ import annotations
 import os
 import sqlite3
 import subprocess
+from datetime import datetime
+from pathlib import Path
 
 from PySide6.QtCore import QTimer, QUrl, Qt
 from PySide6.QtGui import QAction, QCloseEvent, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QFileDialog,
     QMainWindow,
     QMenu,
     QMessageBox,
     QProgressDialog,
     QSystemTrayIcon,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from fritz_callhistory.gui.models import focus_search_if_supported
 from fritz_callhistory import config as config_module
 from fritz_callhistory.config import Config
-from fritz_callhistory.db.repository import ContactRepository
+from fritz_callhistory.db.repository import ContactRepository, SyncStateRepository
 from fritz_callhistory.fritz.exceptions import FritzBoxAuthError, FritzBoxError
 from fritz_callhistory.app_update import (
     AppUpdater,
@@ -38,15 +39,17 @@ from fritz_callhistory.errors import AppError
 from fritz_callhistory.gui import update_dialogs
 from fritz_callhistory.gui.about_dialog import show_about_dialog
 from fritz_callhistory.gui.background_tasks import BackgroundTasks, CancelHandle
-from fritz_callhistory.gui.calls_tab import CallsTab
+from fritz_callhistory.gui.classic_layout import ClassicLayout
+from fritz_callhistory.gui import backup_panel
 from fritz_callhistory.gui.callmonitor_worker import CallMonitorThread
 from fritz_callhistory.gui.credentials_dialog import CredentialsDialog
 from fritz_callhistory.gui.icon import app_icon
+from fritz_callhistory.gui.main_layout import MainLayout
+from fritz_callhistory.gui.people_layout import PeopleLayout
 from fritz_callhistory.gui.incoming_call_popup import IncomingCallPopup
 from fritz_callhistory.gui.phonebook_picker_dialog import PhonebookPickerDialog
-from fritz_callhistory.gui.phonebook_view import PhonebookTab
 from fritz_callhistory.gui.settings_dialog import SettingsDialog
-from fritz_callhistory.gui.voicemail_view import VoicemailView
+from fritz_callhistory.sync import backup
 from fritz_callhistory.sync.box_gateway import BoxGateway
 from fritz_callhistory.sync.caller_directory import CallerDirectory
 from fritz_callhistory.sync.normalize import format_number_display
@@ -58,6 +61,10 @@ from fritz_callhistory.version import APP_NAME
 # das Beenden trotzdem nie unbegrenzt hängen bleibt, wird nach dieser Frist
 # hart abgebrochen, falls dann immer noch eine Hintergrundaufgabe läuft.
 _SHUTDOWN_FAILSAFE_MS = 30_000
+
+
+# Ctrl+1…n schalten Bereiche um; die Anordnung ignoriert Indizes ausserhalb ihrer Bereiche.
+_MAX_SECTIONS = 4
 
 
 class MainWindow(QMainWindow):
@@ -94,41 +101,13 @@ class MainWindow(QMainWindow):
         # sobald Zugangsdaten vorhanden sind und ein Intervall konfiguriert ist.
         self._auto_sync_timer: QTimer | None = None
 
-        self._calls_tab = CallsTab(connection)
-        self._calls_tab.new_missed_calls_changed.connect(self._on_new_missed_calls_changed)
-        self._calls_tab.live_call_ended.connect(self._trigger_sync)
-        self._calls_tab.call_requested.connect(self._dial_number)
-
-        self._voicemail_view = VoicemailView(
-            connection,
-            self.background_tasks,
-            gateway,
-        )
-        self._voicemail_view.call_requested.connect(self._dial_number)
-        self._voicemail_view.new_voicemail_count_changed.connect(
-            self._on_new_voicemail_count_changed
-        )
-
-        self._phonebook_tab = PhonebookTab(connection, self.background_tasks, gateway)
-        self._phonebook_tab.contacts_changed.connect(self._calls_tab.reload_contacts)
-        self._phonebook_tab.call_requested.connect(self._dial_number)
-        self._calls_tab.number_double_clicked.connect(self._phonebook_tab.add_or_edit_number)
-
-        self._tabs = QTabWidget()
-        self._tabs.addTab(self._calls_tab, "Alle Anrufe")
-        self._tabs.addTab(self._voicemail_view, "Anrufbeantworter")
-        self._tabs.addTab(self._phonebook_tab, "Telefonbuch")
-        # AllCallsView.__init__ (innerhalb CallsTab) hat _reload() bereits vor
-        # der obigen Signal-Verbindung ausgeführt - die erste
-        # new_missed_calls_changed-Emission kam daher ohne Empfänger an.
-        # Deshalb hier einmalig den bereits berechneten, gecachten Wert direkt
-        # abfragen statt nur aufs Signal zu vertrauen.
-        self._update_all_calls_tab_label(self._calls_tab.new_missed_calls_count)
-        self._update_voicemail_tab_label(self._voicemail_view.new_voicemail_count)
-
+        self._connection = connection
+        self._layout = self._build_layout(config.layout)
+        self._central_box = QVBoxLayout()
+        self._central_box.setContentsMargins(0, 0, 0, 0)
         central = QWidget()
-        layout = QVBoxLayout(central)
-        layout.addWidget(self._tabs)
+        central.setLayout(self._central_box)
+        self._central_box.addWidget(self._layout)
         self.setCentralWidget(central)
         self.statusBar()
 
@@ -153,17 +132,14 @@ class MainWindow(QMainWindow):
         self._file_menu.addAction(self._credentials_action)
 
         self._phonebook_import_action = QAction("Importieren …", self)
-        self._phonebook_import_action.triggered.connect(self._phonebook_tab.import_from_file)
+        self._phonebook_import_action.triggered.connect(lambda: self._layout.import_from_file())
         self._phonebook_export_action = QAction("Exportieren …", self)
-        self._phonebook_export_action.triggered.connect(self._phonebook_tab.export_to_file)
+        self._phonebook_export_action.triggered.connect(lambda: self._layout.export_to_file())
         self._phonebook_import_from_box_action = QAction("Von Box importieren …", self)
         self._phonebook_import_from_box_action.triggered.connect(
             self._open_phonebook_import_dialog
         )
-        self._phonebook_import_from_box_action.setEnabled(self._phonebook_tab.can_import_from_box)
-        self._phonebook_tab.import_from_box_availability_changed.connect(
-            self._phonebook_import_from_box_action.setEnabled
-        )
+        self._phonebook_import_from_box_action.setEnabled(self._layout.can_import_from_box)
 
         self._phonebook_menu = self.menuBar().addMenu("Telefonbuch")
         self._phonebook_menu.addAction(self._phonebook_import_action)
@@ -193,9 +169,9 @@ class MainWindow(QMainWindow):
         self._dial_selected_shortcut = QShortcut(QKeySequence("Ctrl+D"), self)
         self._dial_selected_shortcut.activated.connect(self._dial_selected)
 
-        self._tab_shortcuts = [QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self) for i in range(3)]
+        self._tab_shortcuts = [QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self) for i in range(_MAX_SECTIONS)]
         for i, shortcut in enumerate(self._tab_shortcuts):
-            shortcut.activated.connect(lambda index=i: self._tabs.setCurrentIndex(index))
+            shortcut.activated.connect(lambda index=i: self._layout.show_section(index))
 
         self._refresh_credentials_state()
 
@@ -229,13 +205,15 @@ class MainWindow(QMainWindow):
         if config.address:
             self._call_monitor = CallMonitorThread(config.address, parent=self)
             self._call_monitor.ring.connect(self._on_ring)
-            self._call_monitor.ring.connect(self._calls_tab.on_live_ring)
-            self._call_monitor.connected.connect(self._calls_tab.on_live_connected)
-            self._call_monitor.disconnected.connect(self._calls_tab.on_live_disconnected)
+            self._call_monitor.ring.connect(lambda *a: self._layout.on_live_ring(*a))
+            self._call_monitor.connected.connect(lambda *a: self._layout.on_live_connected(*a))
+            self._call_monitor.disconnected.connect(
+                lambda *a: self._layout.on_live_disconnected(*a)
+            )
             self._call_monitor.connected.connect(self._close_incoming_call_popup)
             self._call_monitor.disconnected.connect(self._close_incoming_call_popup)
             self._call_monitor.connection_lost.connect(self._on_call_monitor_connection_lost)
-            self._call_monitor.connection_lost.connect(self._calls_tab.clear_live_calls)
+            self._call_monitor.connection_lost.connect(lambda *_: self._layout.clear_live_calls())
             self._call_monitor.start()
 
     def closeEvent(self, event: QCloseEvent) -> None:
@@ -334,7 +312,9 @@ class MainWindow(QMainWindow):
         contact_id: int | None,
     ) -> None:
         popup = IncomingCallPopup(connection_id, title, subtitle, notes, contact_id, parent=None)
-        popup.open_contact_requested.connect(self._on_all_calls_contact_selected)
+        popup.open_contact_requested.connect(
+            lambda contact_id: self._layout.show_person(f"c{contact_id}")
+        )
         popup.destroyed.connect(lambda: self._incoming_call_popups.pop(connection_id, None))
         stack_index = len(self._incoming_call_popups)
         self._incoming_call_popups[connection_id] = popup
@@ -356,20 +336,6 @@ class MainWindow(QMainWindow):
         if popup is not None:
             popup.close()
 
-    def _update_all_calls_tab_label(self, count: int) -> None:
-        label = f"Alle Anrufe ({count} neu verpasst)" if count else "Alle Anrufe"
-        self._tabs.setTabText(0, label)
-
-    def _on_new_missed_calls_changed(self, count: int) -> None:
-        self._update_all_calls_tab_label(count)
-
-    def _update_voicemail_tab_label(self, count: int) -> None:
-        label = f"Anrufbeantworter ({count} neu)" if count else "Anrufbeantworter"
-        self._tabs.setTabText(1, label)
-
-    def _on_new_voicemail_count_changed(self, count: int) -> None:
-        self._update_voicemail_tab_label(count)
-
     def _on_call_monitor_connection_lost(self, message: str) -> None:
         if self._call_monitor_connection_lost_shown:
             return
@@ -380,18 +346,11 @@ class MainWindow(QMainWindow):
             10000,
         )
 
-    def _on_all_calls_contact_selected(self, contact_id: int) -> None:
-        # Kann von jedem Tab aus ausgelöst werden (z.B. dem Popup bei einem
-        # eingehenden Anruf) - deshalb hier explizit zurück auf "Alle Anrufe"
-        # wechseln, statt vorauszusetzen, dass es schon aktiv ist.
-        self._tabs.setCurrentIndex(0)
-        self._calls_tab.show_contact(contact_id)
-
     def _focus_search(self) -> None:
-        focus_search_if_supported(self._tabs.currentWidget())
+        self._layout.focus_search()
 
     def _dial_selected(self) -> None:
-        self._tabs.currentWidget().dial_selected()
+        self._layout.dial_selected()
 
     def _dial_number(self, number: str) -> None:
         # is_quitting-Check: ohne ihn könnte ein Rechtsklick kurz vor dem Schliessen noch einen
@@ -423,7 +382,7 @@ class MainWindow(QMainWindow):
         self._sync_action.setEnabled(
             has_credentials and not self.background_tasks.is_running("sync")
         )
-        self._phonebook_import_from_box_action.setEnabled(self._phonebook_tab.can_import_from_box)
+        self._phonebook_import_from_box_action.setEnabled(self._layout.can_import_from_box)
         interval = self._config.sync_interval_minutes
         if has_credentials and interval:
             if self._auto_sync_timer is None:
@@ -440,9 +399,38 @@ class MainWindow(QMainWindow):
         elif self._auto_sync_timer is not None:
             self._auto_sync_timer.stop()
 
+    def _build_layout(self, name: str) -> MainLayout:
+        if name == "people":
+            layout: MainLayout = PeopleLayout(self._connection, self.background_tasks, self._gateway)
+        else:
+            layout = ClassicLayout(self._connection, self.background_tasks, self._gateway)
+        layout.call_requested.connect(self._dial_number)
+        layout.live_call_ended.connect(self._trigger_sync)
+        layout.backup_requested.connect(self._start_backup)
+        layout.restore_requested.connect(self._start_restore)
+        layout.box_import_requested.connect(self._open_phonebook_import_dialog)
+        layout.import_from_box_availability_changed.connect(self._on_import_from_box_availability)
+        return layout
+
+    def _on_import_from_box_availability(self, available: bool) -> None:
+        self._phonebook_import_from_box_action.setEnabled(available)
+
+    def _switch_layout(self, name: str) -> None:
+        """Tauscht die Anordnung sofort; Hintergrundaufgaben gehören dem Fenster und laufen weiter."""
+        old = self._layout
+        new = self._build_layout(name)
+        new.set_filter_state(old.filter_state())
+        self._central_box.replaceWidget(old, new)
+        self._layout = new
+        old.hide()
+        old.deleteLater()
+        self._phonebook_import_from_box_action.setEnabled(new.can_import_from_box)
+
     def _apply_settings_change(self, new_config: Config) -> None:
         """Wendet eine gerade im Einstellungsdialog gespeicherte Config sofort an:
         das Gateway nutzt sie ab der nächsten Operation (z.B. neue Telefonbuch-IDs)."""
+        if new_config.layout != self._config.layout:
+            self._switch_layout(new_config.layout)
         self._config = new_config
         self._show_incoming_call_popup = new_config.show_incoming_call_popup
         self._gateway.apply_config(new_config)
@@ -501,7 +489,7 @@ class MainWindow(QMainWindow):
 
         try:
             if dialog.exec() == QDialog.DialogCode.Accepted:
-                self._phonebook_tab.import_from_box(dialog.selected_phonebook_ids())
+                self._layout.import_from_box(dialog.selected_phonebook_ids())
         finally:
             dialog.deleteLater()  # siehe _open_settings_dialog()
 
@@ -541,10 +529,8 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(
             f"Sync abgeschlossen: {inserted} neue Anrufe, {updated} Kontakte aktualisiert", 5000
         )
-        self._calls_tab.reload_contacts()
-        self._calls_tab.clear_ended_live_calls()
-        self._calls_tab.reload()
-        self._voicemail_view.reload()
+        self._layout.clear_ended_live_calls()
+        self._layout.reload()
 
     def _on_sync_failed(self, message: str) -> None:
         self._refresh_credentials_state()
@@ -671,3 +657,90 @@ class MainWindow(QMainWindow):
 
     def _on_update_check_failed(self, error: AppError) -> None:
         update_dialogs.show_error(self, error.user_message)
+
+    # Sicherung & Import
+    def _start_backup(self) -> None:
+        if self.background_tasks.is_quitting:
+            return
+        if self.background_tasks.is_running("app-update-install"):
+            self.statusBar().showMessage(
+                "Sicherung nicht möglich, solange ein Update installiert wird.", 5000
+            )
+            return
+        if self.background_tasks.is_running("backup"):
+            self.statusBar().showMessage("Es läuft bereits eine Sicherung …", 5000)
+            return
+        database = backup.database_path(self._connection)
+        if database is None:
+            self.statusBar().showMessage("Sicherung nicht möglich (keine Datenbankdatei).", 5000)
+            return
+        path_str, _filter = QFileDialog.getSaveFileName(
+            self,
+            "Sicherung speichern",
+            str(Path.home() / backup.default_backup_name()),
+            "SQLite-Datenbank (*.sqlite *.sqlite3);;Alle Dateien (*)",
+        )
+        if not path_str:
+            return
+        destination = Path(path_str)
+        started = self.background_tasks.start(
+            lambda: backup.create_backup(database, destination),
+            self,
+            self._on_backup_finished,
+            lambda exc: self.statusBar().showMessage(str(exc), 8000),
+            key="backup",
+        )
+        if started:
+            self.statusBar().showMessage("Sicherung läuft …")
+
+    def _on_backup_finished(self, info: backup.BackupInfo) -> None:
+        state = SyncStateRepository(self._connection)
+        state.set(backup_panel.LAST_BACKUP_AT, datetime.now().isoformat(timespec="seconds"))
+        state.set(backup_panel.LAST_BACKUP_CALLS, str(info.calls))
+        state.set(backup_panel.LAST_BACKUP_VOICEMAILS, str(info.voicemails))
+        state.set(backup_panel.LAST_BACKUP_CONTACTS, str(info.contacts))
+        self._layout.refresh_backup_info()
+        self.statusBar().showMessage(
+            f"Sicherung gespeichert: {info.calls} Anrufe, {info.voicemails} Nachrichten, "
+            f"{info.contacts} Kontakte",
+            8000,
+        )
+
+    def _start_restore(self) -> None:
+        if self.background_tasks.is_quitting:
+            return
+        if any(self.background_tasks.is_running(key) for key in ("sync", "backup")):
+            self.statusBar().showMessage(
+                "Wiederherstellen nicht möglich, solange Sync oder Sicherung läuft.", 5000
+            )
+            return
+        path_str, _filter = QFileDialog.getOpenFileName(
+            self,
+            "Sicherung auswählen",
+            str(Path.home()),
+            "SQLite-Datenbank (*.sqlite *.sqlite3);;Alle Dateien (*)",
+        )
+        if not path_str:
+            return
+        path = Path(path_str)
+        try:
+            backup.check_backup(path)
+        except AppError as exc:
+            QMessageBox.warning(self, "Wiederherstellen nicht möglich", exc.user_message)
+            return
+        answer = QMessageBox.question(
+            self,
+            "Wiederherstellen",
+            "Die aktuellen Anrufe, Nachrichten und Kontakte werden durch den Inhalt der "
+            "Sicherung ersetzt. Das lässt sich nicht rückgängig machen. Fortfahren?",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            backup.restore_backup(self._connection, path)
+        except AppError as exc:
+            QMessageBox.warning(self, "Wiederherstellen fehlgeschlagen", exc.user_message)
+            return
+        self._caller_directory.refresh_names()
+        self._layout.reload()
+        self.statusBar().showMessage("Sicherung wiederhergestellt.", 8000)

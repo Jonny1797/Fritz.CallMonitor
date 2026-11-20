@@ -17,6 +17,7 @@ from dataclasses import replace
 
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
@@ -58,6 +59,11 @@ class SettingsDialog(QDialog):
         )
         self._minimize_to_tray_checkbox.setChecked(config.minimize_to_tray_on_close)
 
+        self._layout_combo = QComboBox()
+        self._layout_combo.addItem("Drei Spalten", "classic")
+        self._layout_combo.addItem("Personen", "people")
+        self._layout_combo.setCurrentIndex(max(0, self._layout_combo.findData(config.layout)))
+
         self._phonebook_explanation_label = QLabel(
             "Legt fest, welche Telefonbücher der Box für die Namensauflösung "
             "(Hintergrund-Abgleich) verwendet werden. 'Von Box importieren…' im "
@@ -78,7 +84,7 @@ class SettingsDialog(QDialog):
         self._manual_ids_edit.setVisible(False)
         self._manual_ids_error_label = QLabel("")
         self._manual_ids_error_label.setWordWrap(True)
-        self._manual_ids_error_label.setStyleSheet("color: red;")
+        self._manual_ids_error_label.setProperty("role", "error")
         self._manual_ids_error_label.setVisible(False)
 
         phonebook_box = QGroupBox("Telefonbücher")
@@ -91,6 +97,7 @@ class SettingsDialog(QDialog):
 
         form = QFormLayout()
         form.addRow("Sync-Intervall", self._interval_spin)
+        form.addRow("Anordnung", self._layout_combo)
         form.addRow(self._popup_checkbox)
         form.addRow(self._minimize_to_tray_checkbox)
 
@@ -184,6 +191,7 @@ class SettingsDialog(QDialog):
             show_incoming_call_popup=self._popup_checkbox.isChecked(),
             minimize_to_tray_on_close=self._minimize_to_tray_checkbox.isChecked(),
             phonebook_ids=phonebook_ids,
+            layout=self._layout_combo.currentData(),
         )
         config_module.save(new_config)
         return new_config

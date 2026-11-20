@@ -137,3 +137,13 @@ def test_label_order():
     assert unnamed.label("Fallback") == "Fallback"
     assert unnamed.label() == "+49 176 1234567"
     assert anonymous.label() == "Anonym / unterdrückt"
+
+
+def test_identity_carries_owning_telefonbuch_contact_id(connection):
+    _, _, local, directory = _setup(connection)
+    first = _local(local, "Erster", "+491761234567")
+    _local(local, "Zweiter", "+491761234567")
+
+    assert directory.identify("0176 1234567").telefonbuch_contact_id == first
+    assert directory.identify("+49301111111").telefonbuch_contact_id is None
+    assert directory.identify(None).telefonbuch_contact_id is None

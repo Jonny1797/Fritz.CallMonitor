@@ -51,7 +51,7 @@ class CallsTab(QWidget):
         # rein transient beim tatsächlichen Klick erscheint; der
         # Gruppierungs-Status selbst wird in self._grouped gehalten und nur
         # über den Labeltext sichtbar gemacht (siehe _set_grouped).
-        self._group_toggle = QPushButton("Gruppieren")
+        self._group_toggle = QPushButton("Nach Person gruppieren")
         self._group_toggle.clicked.connect(self._toggle_grouped)
         self._grouped = False
 
@@ -97,7 +97,7 @@ class CallsTab(QWidget):
 
     def _set_grouped(self, grouped: bool) -> None:
         self._grouped = grouped
-        self._group_toggle.setText("Gruppierung aufheben" if grouped else "Gruppieren")
+        self._group_toggle.setText("Gruppierung aufheben" if grouped else "Nach Person gruppieren")
         self._stack.setCurrentIndex(_GROUPED_PAGE if grouped else _FLAT_PAGE)
         # Reload holt einen Suchtext nach, der eintraf, während diese Ansicht
         # verborgen war (set_search_text() selbst reloadet nicht, um bei
@@ -123,6 +123,9 @@ class CallsTab(QWidget):
 
     def reload(self) -> None:
         self.all_calls_view.reload()
+
+    def refresh_seen(self) -> None:
+        self.all_calls_view.refresh_seen()
 
     def on_live_ring(self, connection_id: str, caller_number: str, called_number: str) -> None:
         self.all_calls_view.on_live_ring(connection_id, caller_number, called_number)

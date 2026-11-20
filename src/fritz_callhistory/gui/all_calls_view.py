@@ -24,9 +24,10 @@ from PySide6.QtWidgets import (
 
 from fritz_callhistory.db.repository import (
     CallRepository,
+    PersonSeenRepository,
     SyncStateRepository,
 )
-from fritz_callhistory.fritz.call_types import CallType
+from fritz_callhistory.fritz.call_types import CallType, counterparty_number
 from fritz_callhistory.gui.models import (
     ALL_CALLS_COLUMNS,
     configure_table,
@@ -41,6 +42,7 @@ from fritz_callhistory.gui.models import (
 )
 from fritz_callhistory.gui.live_calls import LiveCall, LiveCallState
 from fritz_callhistory.sync.caller_directory import CallerDirectory
+from fritz_callhistory.sync.history import person_key_of
 
 _ISO_DAY_START = "T00:00:00"
 _ISO_DAY_END = "T23:59:59"
@@ -53,6 +55,8 @@ class AllCallsView(QWidget):
     live_call_ended = Signal()
     call_requested = Signal(str)
     search_changed = Signal(str)
+    # Ausgewählter Eintrag (CallWithContact oder LiveCall)
+    call_selected = Signal(object)
 
     def __init__(
         self,
@@ -64,6 +68,8 @@ class AllCallsView(QWidget):
         self._calls_repo = CallRepository(connection)
         self._caller_directory = CallerDirectory.for_connection(connection)
         self._sync_state = SyncStateRepository(connection)
+        self._person_seen_repo = PersonSeenRepository(connection)
+        self._person_seen_by_number: dict[str, str] = {}
         self._today_provider = today_provider
         self._now_provider = now_provider
         self._filter_enabled = False
@@ -113,7 +119,7 @@ class AllCallsView(QWidget):
         # persistenten Zustand (last_seen_at in der DB) - bewusst visuell
         # abgesetzt, um Verwechslung mit einem reinen Filter-Klick zu vermeiden.
         self._new_missed_count_label = QLabel()
-        self._mark_seen_button = QPushButton("Als gesehen markieren")
+        self._mark_seen_button = QPushButton("Alle als gesehen markieren")
         self._mark_seen_button.setToolTip("Alle neu verpassten Anrufe als gesehen markieren")
         self._mark_seen_button.clicked.connect(self._on_mark_seen_clicked)
 
@@ -132,6 +138,7 @@ class AllCallsView(QWidget):
         self._table = QTableView()
         configure_table(self._table, self._proxy)
         self._table.doubleClicked.connect(self._on_row_double_clicked)
+        self._table.selectionModel().selectionChanged.connect(self._on_selection_changed)
         install_call_context_menu(
             self._table, self._proxy, self._number_for_row, self.call_requested.emit
         )
@@ -204,11 +211,23 @@ class AllCallsView(QWidget):
         """Lädt die Liste unter Beibehaltung des aktuellen Filters neu (z.B. nach einem Sync)."""
         self._reload()
 
+    def refresh_seen(self) -> None:
+        """Zieht Hervorhebung und Zähler nach (z.B. wenn eine Person geöffnet wurde), ohne
+        die Liste neu aufzubauen - die Auswahl bleibt erhalten."""
+        self._person_seen_by_number = {}
+        self._load_person_seen([self._model.call_at(r) for r in range(self._model.rowCount())])
+        self._model.set_last_seen_at(self._last_seen_at)  # löst das Neuzeichnen aus
+        self._refresh_new_missed_count()
+
+    def search_text(self) -> str:
+        return self._search_edit.text()
+
     def set_search_text(self, text: str) -> None:
         set_search_text_silently(self._search_edit, self._search_timer, text)
 
     def _reload(self) -> None:
         search = self._search_edit.text()
+        self._person_seen_by_number = {}
         if self._new_missed_only:
             calls = self._calls_repo.all_calls(
                 date_from=self._last_seen_at, call_types=[CallType.MISSED], search=search
@@ -220,6 +239,9 @@ class AllCallsView(QWidget):
         else:
             calls = self._calls_repo.all_calls(search=search)
 
+        self._load_person_seen(calls)
+        if self._new_missed_only:
+            calls = [c for c in calls if self._is_unseen(c)]
         rows: list = list(calls)
         if not self._new_missed_only:
             # Live-Anrufe (klingelt/verbunden) immer oben zeigen, ausser im
@@ -227,6 +249,8 @@ class AllCallsView(QWidget):
             # abgeschlossene, verpasste Anrufe gedacht.
             rows = self._matching_live_calls(search) + rows
 
+        self._load_person_seen(rows)
+        self._model.set_person_seen_until(self._person_seen_until)
         self._model.set_calls(rows)
         self._model.set_last_seen_at(self._last_seen_at)
         # precomputed nur ohne aktive Suche verwenden: die globale "neu
@@ -288,19 +312,48 @@ class AllCallsView(QWidget):
             self._live_calls.clear()
             self._reload()
 
+    @staticmethod
+    def _row_number(call) -> str | None:
+        if isinstance(call, LiveCall):
+            return call.caller_number
+        return counterparty_number(call.call_type, call.caller_number, call.called_number)
+
+    def _load_person_seen(self, rows: list) -> None:
+        """Merkt sich je Nummer das "gesehen bis" ihrer Person (nur Personen mit Eintrag)."""
+        seen = self._person_seen_repo.all()
+        if not seen:
+            return
+        numbers = list({self._row_number(r) for r in rows})
+        for raw, identity in self._caller_directory.identify_many(numbers).items():
+            until = seen.get(person_key_of(identity))
+            if until is not None and raw is not None:
+                self._person_seen_by_number[raw] = until
+
+    def _person_seen_until(self, call) -> str | None:
+        number = self._row_number(call)
+        return self._person_seen_by_number.get(number) if number is not None else None
+
+    def _is_unseen(self, call) -> bool:
+        return call.call_date > (self._person_seen_until(call) or "")
+
     def _refresh_new_missed_count(self, precomputed: list | None = None) -> None:
         if precomputed is not None:
             count = len(precomputed)
         else:
-            count = len(
-                self._calls_repo.all_calls(
-                    date_from=self._last_seen_at, call_types=[CallType.MISSED]
-                )
+            missed = self._calls_repo.all_calls(
+                date_from=self._last_seen_at, call_types=[CallType.MISSED]
             )
+            self._load_person_seen(missed)
+            count = sum(1 for c in missed if self._is_unseen(c))
         self._new_missed_count = count
         self._new_missed_count_label.setText(f"{count} neu verpasst" if count else "")
         self._mark_seen_button.setEnabled(count > 0)
         self.new_missed_calls_changed.emit(count)
+
+    def _on_selection_changed(self, *_args) -> None:
+        row = selected_source_row(self._table, self._proxy)
+        if row is not None:
+            self.call_selected.emit(self._model.call_at(row))
 
     def _on_row_double_clicked(self, index: QModelIndex) -> None:
         if self._model.column_id(index.column()) != "name_number":
