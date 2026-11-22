@@ -1,0 +1,8 @@
+#!/bin/sh
+# Schnelle Prüfungen vor jedem Commit (die gleichen wie in CI, ohne pytest).
+# Aktivieren: git config core.hooksPath .githooks (main.mts setzt das für Ralph-Läufe).
+# Im Notfall überspringen: git commit --no-verify
+set -e
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy

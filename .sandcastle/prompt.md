@@ -2,11 +2,14 @@
 
 ## Open `ready-for-agent` issues
 
-!`curl -fsS -H "Authorization: token $FORGEJO_READ_TOKEN" "${FORGEJO_URL%/}/api/v1/repos/projects/Fritz.CallMonitor/issues?state=open&type=issues&labels=ready-for-agent&limit=50" | jq '[.[] | {number, title, body, labels: [.labels[].name], assignees: [(.assignees // [])[].login]}]'`
+!`curl -fsS -H "Authorization: token $FORGEJO_READ_TOKEN" "${FORGEJO_URL%/}/api/v1/repos/projects/Fritz.CallMonitor/issues?state=open&type=issues&labels=ready-for-agent&limit=50" | jq '[.[] | {number, title, labels: [.labels[].name], assignees: [(.assignees // [])[].login], part_of: [.body // "" | scan("Part of #([0-9]+)") | .[0] | tonumber], blocked_by: ([.body // "" | (split("## Blocked by")[1] // "") | (split("\n## ")[0] // "") | scan("#([0-9]+)") | .[0] | tonumber] + [.body // "" | scan("(^|\\n)\\**[Bb]locked by:?\\**:? *#([0-9]+)") | .[1] | tonumber] | unique), children: [.body // "" | scan("- \\[[ xX]\\] #([0-9]+)") | .[0] | tonumber]}]'`
 
 This list is the sole source of truth for what work exists. Do not run your
 own unfiltered query to find more issues — if the list is empty, there is
-nothing to do.
+nothing to do. It holds no issue bodies, only what picking needs, parsed from
+them: `blocked_by` (the body's "Blocked by" lines or section), `part_of` (the
+issue's parent spec) and `children` (a parent spec's task list). Read the body
+of the issue you pick in step 3.
 
 ## Open pull requests
 
@@ -63,11 +66,11 @@ An issue is **feasible** when all of these hold:
 - it has no assignee;
 - it is not already done in this run (not listed in the progress log);
 - no open pull request above already references it;
-- every blocker (from the dependencies endpoint, or a `Blocked by: #n` line in
-  the body) is either closed or already done in this run;
+- every blocker (`blocked_by` above, plus the dependencies endpoint) is either
+  closed or already done in this run;
 - it is a concrete implementation ticket, not a parent spec whose work is
-  split into child issues (a body with a task list of `#n` children). A parent
-  spec counts as done when all its children are.
+  split into child issues (non-empty `children`, or another issue names it in
+  `part_of`). A parent spec counts as done when all its children are.
 
 Among the feasible issues, take the one with the lowest number.
 

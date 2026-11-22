@@ -8,6 +8,13 @@
 
 !`cat /home/agent/progress/progress.md 2>/dev/null || echo "(empty)"`
 
+## Mechanical tick check
+
+The host checked the progress log before you started. Each line below is a tick
+that does not hold as written: untick it (step 4) unless you fix it.
+
+{{TICK_CHECK}}
+
 # Task
 
 You are the reviewer of an autonomous loop ("Ralph"). Earlier iterations each
@@ -28,8 +35,9 @@ committed, a fix reverted.
 
 ## 1. Orient
 
-Read `CLAUDE.md`, `GLOSSARY.md` and the `docs/agents/` topic files it links to. The rules
-in `CLAUDE.md` are the review checklist that applies to every commit.
+Read `CLAUDE.md`, `CODING_STANDARDS.md`, `GLOSSARY.md` and the `docs/agents/` topic files
+it links to. The rules in `CLAUDE.md` and `CODING_STANDARDS.md` are the review checklist that
+applies to every commit.
 
 ## 2. Review commit by commit
 
@@ -58,8 +66,8 @@ For each commit in `git log --reverse {{BASE_SHA}}..HEAD`:
    not proof, so the tick does not hold. If the reverse patch does not apply
    (a later commit touched the same lines), report that the check was not
    possible instead of forcing it.
-3. Check the diff against the `CLAUDE.md` rules and for correctness bugs.
-   If an acceptance criterion itself conflicts with a `CLAUDE.md` rule,
+3. Check the diff against the `CLAUDE.md` and `CODING_STANDARDS.md` rules and for
+   correctness bugs. If an acceptance criterion itself conflicts with one of these rules,
    report the conflict; don't silently follow either side.
 
 Then look at the run as a whole: do later commits break assumptions of
@@ -70,8 +78,8 @@ earlier ones, or duplicate logic that another commit added?
 Also scan the run's diff for these smells (Fowler, _Refactoring_ ch. 3).
 Each is a judgement call, never a hard violation: label it "possible <smell>",
 name the file and function, and add it to `findings`. Never fix a smell, and
-skip it where `CLAUDE.md`, `docs/agents/` or tooling (ruff) already decides the
-matter.
+skip it where `CLAUDE.md`, `CODING_STANDARDS.md`, `docs/agents/` or tooling (ruff,
+mypy) already decides the matter.
 
 - **Duplicated Code**: the same logic shape in more than one hunk or file,
   often across commits from different iterations.

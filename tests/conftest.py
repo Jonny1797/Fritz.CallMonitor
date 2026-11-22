@@ -71,6 +71,30 @@ def _no_desktop_portal(mocker):
     mocker.patch("fritz_callhistory.gui.desktop_scheme._session_bus", return_value=None)
 
 
+@pytest.fixture(autouse=True)
+def _no_blocking_dialogs(monkeypatch):
+    """Ein echter modaler Dialog blockiert den headless Testlauf, bis pytest-timeout ihn
+    abbricht. Stattdessen schlägt der Test sofort mit dem Namen des Dialogs fehl. Tests
+    patchen den Dialog, den sie erwarten (z. B. mocker.patch.object(SettingsDialog, "exec"))."""
+    from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
+
+    def blocked(name):
+        def fail(*_args, **_kwargs):
+            raise AssertionError(
+                f"{name} würde den Test blockieren - im Test patchen "
+                "(mocker.patch ...) statt den echten Dialog zu öffnen"
+            )
+
+        return fail
+
+    monkeypatch.setattr(QDialog, "exec", blocked("QDialog.exec()"))
+    monkeypatch.setattr(QMessageBox, "exec", blocked("QMessageBox.exec()"))
+    for name in ("information", "warning", "critical", "question", "about"):
+        monkeypatch.setattr(QMessageBox, name, staticmethod(blocked(f"QMessageBox.{name}()")))
+    for name in ("getOpenFileName", "getSaveFileName", "getExistingDirectory"):
+        monkeypatch.setattr(QFileDialog, name, staticmethod(blocked(f"QFileDialog.{name}()")))
+
+
 def has_window_focus(widget) -> bool:
     """True, wenn *widget* in seinem Fenster das Fokus-Widget ist.
 

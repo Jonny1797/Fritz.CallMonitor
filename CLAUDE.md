@@ -15,6 +15,7 @@ uv run pytest              # tests (GUI tests run headless automatically)
 uv run ruff check .        # lint, line-length 100
 uv run ruff format .       # style (CI runs `--check`)
 uv run mypy                # type check (src/)
+git config core.hooksPath .githooks   # once per clone: ruff + mypy before each commit
 ```
 
 CI (`.forgejo/workflows/ci.yml`) runs mypy, ruff check, ruff format --check and pytest on every
