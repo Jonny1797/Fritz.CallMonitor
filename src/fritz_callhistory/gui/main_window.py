@@ -58,14 +58,6 @@ from fritz_callhistory.sync.history import person_key_of
 from fritz_callhistory.sync.normalize import format_number_display
 from fritz_callhistory.version import APP_NAME
 
-# Letzte Absicherung für closeEvent(): Sync und Box-Import haben
-# in fritz/client.py zwar ein Netzwerk-Timeout, das deckt aber z.B. keinen
-# hängenden DNS-Lookup ab (socket.getaddrinfo() kennt kein Timeout). Damit
-# das Beenden trotzdem nie unbegrenzt hängen bleibt, wird nach dieser Frist
-# hart abgebrochen, falls dann immer noch eine Hintergrundaufgabe läuft.
-_SHUTDOWN_FAILSAFE_MS = 30_000
-
-
 # Ctrl+1…n schalten Bereiche um; die Anordnung ignoriert Indizes ausserhalb ihrer Bereiche.
 _MAX_SECTIONS = 4
 
@@ -102,9 +94,7 @@ class MainWindow(QMainWindow):
         self.resize(900, 600)
 
         # Besitzer aller einmaligen Hintergrundaufgaben (Sync, Wählen, Beenden-Ablauf).
-        self.background_tasks = BackgroundTasks(
-            self, failsafe_timeout_s=_SHUTDOWN_FAILSAFE_MS / 1000
-        )
+        self.background_tasks = BackgroundTasks(self)
         self._gateway = gateway
         self._config = config
         self._quit_requested = False

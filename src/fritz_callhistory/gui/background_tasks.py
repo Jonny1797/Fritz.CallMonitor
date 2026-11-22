@@ -14,8 +14,13 @@ from PySide6.QtCore import QObject, QThread, QTimer, Signal
 from fritz_callhistory.errors import AppError
 from fritz_callhistory.fritz.exceptions import FritzBoxError
 
-# Sekunden, die nach Beginn des Beendens auf laufende Aufgaben gewartet wird.
-DEFAULT_FAILSAFE_TIMEOUT_S = 10.0
+# Sekunden, die nach Beginn des Beendens auf laufende Aufgaben gewartet wird, bevor
+# hart beendet wird. Letzte Absicherung: fritz/client.py hat zwar ein Netzwerk-Timeout,
+# das deckt aber z.B. keinen hängenden DNS-Lookup ab (socket.getaddrinfo() kennt kein
+# Timeout). Muss länger sein als ein einzelner Box-Aufruf samt Wiederholung
+# (2 x 15 s + 1 s), sonst bricht der Failsafe eine Anfrage ab, die ihr eigenes Timeout
+# noch erreicht hätte - test_default_failsafe_outlasts_one_box_request prüft das.
+DEFAULT_FAILSAFE_TIMEOUT_S = 35.0
 
 
 class CancelHandle:
