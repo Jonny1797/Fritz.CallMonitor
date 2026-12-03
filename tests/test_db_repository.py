@@ -137,7 +137,9 @@ def test_calls_for_contact_ordered_newest_first(connection):
     ]
 
 
-def _insert_call(calls, *, contact_id, call_date, call_type=1, duration_seconds=0, box_call_id=None):
+def _insert_call(
+    calls, *, contact_id, call_date, call_type=1, duration_seconds=0, box_call_id=None
+):
     calls.insert(
         contact_id=contact_id,
         call_type=call_type,
@@ -331,7 +333,9 @@ def test_all_calls_search_combined_with_date_range(connection):
     contacts.set_display_name(contact_b, "Erika Musterfrau")
     _insert_call(calls, contact_id=contact_a, call_date="2026-05-01T10:00:00")  # ausserhalb Datum
     _insert_call(calls, contact_id=contact_a, call_date="2026-06-05T10:00:00")  # passt
-    _insert_call(calls, contact_id=contact_b, call_date="2026-06-05T10:00:00")  # passt Datum, nicht Suche
+    _insert_call(
+        calls, contact_id=contact_b, call_date="2026-06-05T10:00:00"
+    )  # passt Datum, nicht Suche
 
     results = calls.all_calls(
         date_from="2026-06-01T00:00:00", date_to="2026-06-10T00:00:00", search="Mustermann"
@@ -617,14 +621,17 @@ def test_local_phonebook_two_defaults_in_one_create_raises_integrity_error(conne
 def test_local_phonebook_delete_removes_contact_and_numbers(connection):
     repo = LocalPhonebookRepository(connection)
     contact_id = repo.create(
-        display_name="Max Mustermann", notes=None, numbers=[("+491234567", "+491234567", "home", False)]
+        display_name="Max Mustermann",
+        notes=None,
+        numbers=[("+491234567", "+491234567", "home", False)],
     )
 
     repo.delete(contact_id)
 
     assert repo.get(contact_id) is None
     row = connection.execute(
-        "SELECT COUNT(*) FROM phonebook_contact_numbers WHERE phonebook_contact_id = ?", (contact_id,)
+        "SELECT COUNT(*) FROM phonebook_contact_numbers WHERE phonebook_contact_id = ?",
+        (contact_id,),
     ).fetchone()
     assert row[0] == 0
 
@@ -632,7 +639,9 @@ def test_local_phonebook_delete_removes_contact_and_numbers(connection):
 def test_local_phonebook_find_by_number_returns_matching_contact(connection):
     repo = LocalPhonebookRepository(connection)
     contact_id = repo.create(
-        display_name="Max Mustermann", notes=None, numbers=[("+491234567", "+491234567", "home", False)]
+        display_name="Max Mustermann",
+        notes=None,
+        numbers=[("+491234567", "+491234567", "home", False)],
     )
 
     found = repo.find_by_number("+491234567")
@@ -648,8 +657,12 @@ def test_local_phonebook_find_by_number_returns_none_when_missing(connection):
 
 def test_local_phonebook_all_entries_ties_break_by_lowest_id(connection):
     repo = LocalPhonebookRepository(connection)
-    repo.create(display_name="Erster", notes=None, numbers=[("+491234567", "+491234567", "home", False)])
-    repo.create(display_name="Zweiter", notes=None, numbers=[("+491234567", "+491234567", "home", False)])
+    repo.create(
+        display_name="Erster", notes=None, numbers=[("+491234567", "+491234567", "home", False)]
+    )
+    repo.create(
+        display_name="Zweiter", notes=None, numbers=[("+491234567", "+491234567", "home", False)]
+    )
 
     assert repo.all_entries() == {"+491234567": ("Erster", None)}
 

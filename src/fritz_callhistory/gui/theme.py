@@ -35,16 +35,40 @@ FONT_MONO = "IBM Plex Mono"
 
 # Werte 1:1 aus prototypes/ui-mockup.prototype.html (:root bzw. Dunkel-Variante).
 _LIGHT = {
-    "bg": "#eef1f5", "surface": "#ffffff", "surface-2": "#f4f6f9", "line": "#d8dee7",
-    "fg": "#19212e", "muted": "#5d6879", "accent": "#0f6e8c", "accent-fg": "#ffffff",
-    "accent-soft": "#e2f0f5", "in": "#1d8657", "out": "#4659a8", "missed": "#c4362c",
-    "vm": "#a86f12", "rej": "#6b7280", "live": "#16a34a", "live-soft": "#e3f6ea",
+    "bg": "#eef1f5",
+    "surface": "#ffffff",
+    "surface-2": "#f4f6f9",
+    "line": "#d8dee7",
+    "fg": "#19212e",
+    "muted": "#5d6879",
+    "accent": "#0f6e8c",
+    "accent-fg": "#ffffff",
+    "accent-soft": "#e2f0f5",
+    "in": "#1d8657",
+    "out": "#4659a8",
+    "missed": "#c4362c",
+    "vm": "#a86f12",
+    "rej": "#6b7280",
+    "live": "#16a34a",
+    "live-soft": "#e3f6ea",
 }
 _DARK = {
-    "bg": "#0f1319", "surface": "#171c24", "surface-2": "#1d232d", "line": "#2c3542",
-    "fg": "#e5e9ef", "muted": "#96a1b2", "accent": "#4fb3d1", "accent-fg": "#06222b",
-    "accent-soft": "#16313b", "in": "#4cc08a", "out": "#8e9de3", "missed": "#f06a5e",
-    "vm": "#e2a74a", "rej": "#9aa3b0", "live": "#4ade80", "live-soft": "#123222",
+    "bg": "#0f1319",
+    "surface": "#171c24",
+    "surface-2": "#1d232d",
+    "line": "#2c3542",
+    "fg": "#e5e9ef",
+    "muted": "#96a1b2",
+    "accent": "#4fb3d1",
+    "accent-fg": "#06222b",
+    "accent-soft": "#16313b",
+    "in": "#4cc08a",
+    "out": "#8e9de3",
+    "missed": "#f06a5e",
+    "vm": "#e2a74a",
+    "rej": "#9aa3b0",
+    "live": "#4ade80",
+    "live-soft": "#123222",
 }
 
 _tokens: dict[str, str] = dict(_LIGHT)
@@ -128,7 +152,7 @@ def _icon_pixmap(name: str, hex_color: str, size: int, ratio: float) -> QPixmap:
 
 def icon_pixmap(name: str, token: str = "fg", size: int = 16) -> QPixmap:
     app = QGuiApplication.instance()
-    ratio = app.devicePixelRatio() if app is not None else 1.0
+    ratio = app.devicePixelRatio() if isinstance(app, QGuiApplication) else 1.0
     return _icon_pixmap(name, color(token).name(), size, max(ratio, 2.0))
 
 
@@ -207,12 +231,22 @@ def _palette() -> QPalette:
     p = QPalette()
     roles = QPalette.ColorRole
     for role, token in (
-        (roles.Window, "surface"), (roles.WindowText, "fg"), (roles.Base, "surface"),
-        (roles.AlternateBase, "surface-2"), (roles.Text, "fg"), (roles.Button, "surface"),
-        (roles.ButtonText, "fg"), (roles.Highlight, "accent"),
-        (roles.HighlightedText, "accent-fg"), (roles.ToolTipBase, "fg"),
-        (roles.ToolTipText, "bg"), (roles.PlaceholderText, "muted"), (roles.Mid, "line"),
-        (roles.Midlight, "line"), (roles.Dark, "line"), (roles.Light, "surface"),
+        (roles.Window, "surface"),
+        (roles.WindowText, "fg"),
+        (roles.Base, "surface"),
+        (roles.AlternateBase, "surface-2"),
+        (roles.Text, "fg"),
+        (roles.Button, "surface"),
+        (roles.ButtonText, "fg"),
+        (roles.Highlight, "accent"),
+        (roles.HighlightedText, "accent-fg"),
+        (roles.ToolTipBase, "fg"),
+        (roles.ToolTipText, "bg"),
+        (roles.PlaceholderText, "muted"),
+        (roles.Mid, "line"),
+        (roles.Midlight, "line"),
+        (roles.Dark, "line"),
+        (roles.Light, "surface"),
         (roles.Link, "accent"),
     ):
         p.setColor(role, color(token))

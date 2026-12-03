@@ -32,7 +32,11 @@ NOW = datetime.now().replace(second=0, microsecond=0)
 
 # (Name, [(Nummer, Typ, Standard)], Notiz)
 CONTACTS = [
-    ("Anna Becker", [("+491712345678", "mobile", True), ("+49304412093", "home", False)], "Schwester"),
+    (
+        "Anna Becker",
+        [("+491712345678", "mobile", True), ("+49304412093", "home", False)],
+        "Schwester",
+    ),
     ("Praxis Dr. Yilmaz", [("+49308829110", "work", True)], None),
     ("Mama", [("+496221334455", "home", True), ("+4915222334455", "mobile", False)], None),
     ("Thomas Krüger", [("+491609876543", "mobile", True)], None),
@@ -69,7 +73,8 @@ def seed(conn: sqlite3.Connection) -> None:
     phonebook = LocalPhonebookRepository(conn)
     for name, numbers, notes in CONTACTS:
         phonebook.create(
-            display_name=name, notes=notes,
+            display_name=name,
+            notes=notes,
             numbers=[(n, n, t, d) for n, t, d in numbers],
         )
     contacts = ContactRepository(conn)
@@ -77,17 +82,27 @@ def seed(conn: sqlite3.Connection) -> None:
     for minutes, number, call_type, duration, device in CALLS:
         anonymous = number == "anonymous"
         calls.insert(
-            contact_id=contacts.upsert(number, is_anonymous=anonymous), call_type=call_type,
-            caller_number=None if anonymous else number, called_number=None, port=None,
-            device=device, call_date=(NOW - timedelta(minutes=minutes)).isoformat(),
-            duration_seconds=duration, raw_name=None,
+            contact_id=contacts.upsert(number, is_anonymous=anonymous),
+            call_type=call_type,
+            caller_number=None if anonymous else number,
+            called_number=None,
+            port=None,
+            device=device,
+            call_date=(NOW - timedelta(minutes=minutes)).isoformat(),
+            duration_seconds=duration,
+            raw_name=None,
         )
     voicemails = VoicemailRepository(conn)
     for i, (minutes, number, duration, new) in enumerate(VOICEMAILS):
         voicemails.insert_or_update(
-            tam_index=0, box_path=f"/vm/{i}", caller_number=number, called_number=None,
+            tam_index=0,
+            box_path=f"/vm/{i}",
+            caller_number=number,
+            called_number=None,
             message_date=(NOW - timedelta(minutes=minutes)).isoformat(),
-            duration_seconds=duration, raw_name=None, is_new=new,
+            duration_seconds=duration,
+            raw_name=None,
+            is_new=new,
         )
     # Alles älter als 6 Stunden gilt als gesehen.
     SyncStateRepository(conn).set(
@@ -190,7 +205,9 @@ def dialog_snapshots(out: Path, suffix: str = "") -> None:
     picker.set_phonebooks([(0, "Telefonbuch"), (1, "Geschäftlich")])
     save(picker, "phonebook_picker")
     box = QMessageBox(
-        QMessageBox.Icon.Question, "Nachricht löschen?", "Diese Nachricht wirklich löschen?",
+        QMessageBox.Icon.Question,
+        "Nachricht löschen?",
+        "Diese Nachricht wirklich löschen?",
         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
     )
     save(box, "message_box")

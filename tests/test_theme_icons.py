@@ -23,9 +23,9 @@ def _images(root):
             continue
         icon = widget.icon()
         if not icon.isNull():
-            found[("button", index, widget.objectName(), widget.text())] = (
-                icon.pixmap(16, 16).toImage()
-            )
+            found[("button", index, widget.objectName(), widget.text())] = icon.pixmap(
+                16, 16
+            ).toImage()
     for index, widget in enumerate(root.findChildren(QLabel)):
         pixmap = widget.pixmap()
         if pixmap is not None and not pixmap.isNull():

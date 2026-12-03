@@ -181,7 +181,8 @@ class VoicemailView(QWidget):
     def _matches(search: str, message: VoicemailMessageRecord, identity: CallerIdentity) -> bool:
         if CallerDirectory.matches(search, identity):
             return True
-        return bool(message.raw_name) and search.casefold() in message.raw_name.casefold()
+        raw_name = message.raw_name
+        return bool(raw_name and search.casefold() in raw_name.casefold())
 
     def selected_message(self) -> VoicemailMessageRecord | None:
         item = self._list.currentItem()

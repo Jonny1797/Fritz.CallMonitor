@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 from fritz_callhistory import config as config_module
 from fritz_callhistory.config import Config
 from fritz_callhistory.db.repository import ContactRepository, SyncStateRepository
-from fritz_callhistory.fritz.exceptions import FritzBoxAuthError, FritzBoxError
+from fritz_callhistory.fritz.exceptions import FritzBoxAuthError
 from fritz_callhistory.app_update import (
     AppUpdater,
     ReleaseAvailable,
@@ -58,17 +58,8 @@ from fritz_callhistory.sync.history import person_key_of
 from fritz_callhistory.sync.normalize import format_number_display
 from fritz_callhistory.version import APP_NAME
 
-# Letzte Absicherung für closeEvent(): Sync und Box-Import haben
-# in fritz/client.py zwar ein Netzwerk-Timeout, das deckt aber z.B. keinen
-# hängenden DNS-Lookup ab (socket.getaddrinfo() kennt kein Timeout). Damit
-# das Beenden trotzdem nie unbegrenzt hängen bleibt, wird nach dieser Frist
-# hart abgebrochen, falls dann immer noch eine Hintergrundaufgabe läuft.
-_SHUTDOWN_FAILSAFE_MS = 30_000
-
-
 # Ctrl+1…n schalten Bereiche um; die Anordnung ignoriert Indizes ausserhalb ihrer Bereiche.
 _MAX_SECTIONS = 4
-
 
 
 @dataclass
@@ -80,6 +71,13 @@ class _ActiveCall:
     called_number: str
     rang_at: datetime
     connected_at: datetime | None = None
+
+
+def _qapp() -> QApplication:
+    """Die laufende QApplication (das Hauptfenster existiert nie ohne sie)."""
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    return app
 
 
 class MainWindow(QMainWindow):
@@ -96,9 +94,7 @@ class MainWindow(QMainWindow):
         self.resize(900, 600)
 
         # Besitzer aller einmaligen Hintergrundaufgaben (Sync, Wählen, Beenden-Ablauf).
-        self.background_tasks = BackgroundTasks(
-            self, failsafe_timeout_s=_SHUTDOWN_FAILSAFE_MS / 1000
-        )
+        self.background_tasks = BackgroundTasks(self)
         self._gateway = gateway
         self._config = config
         self._quit_requested = False
@@ -182,7 +178,9 @@ class MainWindow(QMainWindow):
         self._dial_selected_shortcut = QShortcut(QKeySequence("Ctrl+D"), self)
         self._dial_selected_shortcut.activated.connect(self._dial_selected)
 
-        self._section_shortcuts = [QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self) for i in range(_MAX_SECTIONS)]
+        self._section_shortcuts = [
+            QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self) for i in range(_MAX_SECTIONS)
+        ]
         for i, shortcut in enumerate(self._section_shortcuts):
             shortcut.activated.connect(lambda index=i: self._layout.show_section(index))
 
@@ -317,9 +315,7 @@ class MainWindow(QMainWindow):
 
     def _replay_live_calls(self, layout: MainLayout) -> None:
         for connection_id, call in self._active_calls.items():
-            layout.on_live_ring(
-                connection_id, call.caller_number, call.called_number, call.rang_at
-            )
+            layout.on_live_ring(connection_id, call.caller_number, call.called_number, call.rang_at)
             if call.connected_at is not None:
                 layout.on_live_connected(connection_id, call.connected_at)
 
@@ -365,8 +361,11 @@ class MainWindow(QMainWindow):
         if screen is not None:
             geometry = screen.availableGeometry()
             x = geometry.right() - popup.width() - margin
-            y = geometry.bottom() - popup.height() - margin - stack_index * (
-                popup.height() + margin
+            y = (
+                geometry.bottom()
+                - popup.height()
+                - margin
+                - stack_index * (popup.height() + margin)
             )
             popup.move(x, y)
         popup.show()
@@ -414,9 +413,7 @@ class MainWindow(QMainWindow):
         # eingeleitet hat) nicht mehr erwartet.
         if self.background_tasks.is_quitting or not self._gateway.has_credentials:
             if not self.background_tasks.is_quitting:
-                self._show_status(
-                    "Anrufen nicht verfügbar (keine Zugangsdaten hinterlegt)", 5000
-                )
+                self._show_status("Anrufen nicht verfügbar (keine Zugangsdaten hinterlegt)", 5000)
             return
         if self.background_tasks.is_running("dial"):
             self._show_status("Es läuft bereits ein Anruf-Versuch …", 5000)
@@ -457,7 +454,9 @@ class MainWindow(QMainWindow):
 
     def _build_layout(self, name: str) -> MainLayout:
         if name == "people":
-            layout: MainLayout = PeopleLayout(self._connection, self.background_tasks, self._gateway)
+            layout: MainLayout = PeopleLayout(
+                self._connection, self.background_tasks, self._gateway
+            )
         else:
             layout = ClassicLayout(self._connection, self.background_tasks, self._gateway)
         layout.call_requested.connect(self._dial_number)
@@ -497,17 +496,17 @@ class MainWindow(QMainWindow):
 
     def _apply_appearance(self) -> None:
         """Wendet die Darstellung (System/Hell/Dunkel) der Config sofort an."""
-        app = QApplication.instance()
+        app = _qapp()
         theme.apply_theme(app, dark=theme.resolve_dark(self._config.appearance, app))
 
     def _on_color_scheme_changed(self, scheme: Qt.ColorScheme) -> None:
         """Der Desktop wechselt hell/dunkel: nur bei "System" mitziehen."""
         if self._config.appearance == "system":
-            theme.apply_theme(QApplication.instance(), dark=desktop_scheme.scheme_is_dark(scheme))
+            theme.apply_theme(_qapp(), dark=desktop_scheme.scheme_is_dark(scheme))
 
     def _on_portal_scheme_changed(self, dark: bool) -> None:
         """Wechsel laut Portal: zählt nur, solange Qt selbst kein Farbschema kennt."""
-        app = QApplication.instance()
+        app = _qapp()
         if (
             self._config.appearance == "system"
             and app.styleHints().colorScheme() == Qt.ColorScheme.Unknown
@@ -606,7 +605,7 @@ class MainWindow(QMainWindow):
             self._layout.set_syncing(True)
             self._show_status("Synchronisiere mit der Fritz!Box …")
 
-    def _on_sync_error(self, exc: FritzBoxError) -> None:
+    def _on_sync_error(self, exc: AppError) -> None:
         # Login-Fehler separat, damit gezielt zur erneuten Eingabe aufgefordert wird.
         if isinstance(exc, FritzBoxAuthError):
             self._on_sync_auth_failed(str(exc))
@@ -642,16 +641,13 @@ class MainWindow(QMainWindow):
         self._set_connection_state(CONNECTION_ERROR)
         self._refresh_credentials_state()
         if not self._last_sync_user_initiated and self._sync_auth_declined:
-            self._show_status(
-                f"Sync fehlgeschlagen: Zugangsdaten prüfen ({message})", 8000
-            )
+            self._show_status(f"Sync fehlgeschlagen: Zugangsdaten prüfen ({message})", 8000)
             return
 
         QMessageBox.warning(
             self,
             "Anmeldung fehlgeschlagen",
-            "Benutzername oder Passwort für die Fritz!Box sind falsch. "
-            "Bitte Zugangsdaten prüfen.",
+            "Benutzername oder Passwort für die Fritz!Box sind falsch. Bitte Zugangsdaten prüfen.",
         )
         if self._show_credentials_dialog():
             self._sync_auth_declined = False
@@ -725,7 +721,7 @@ class MainWindow(QMainWindow):
             on_success,
             on_error,
             key="app-update-install",
-            on_progress=lambda value: dialog.setValue(int(value)),  # type: ignore[arg-type]
+            on_progress=lambda value: dialog.setValue(int(value)),
             cancel=handle,
         )
         if started:
@@ -761,9 +757,7 @@ class MainWindow(QMainWindow):
         if self.background_tasks.is_quitting:
             return
         if self.background_tasks.is_running("app-update-install"):
-            self._show_status(
-                "Sicherung nicht möglich, solange ein Update installiert wird.", 5000
-            )
+            self._show_status("Sicherung nicht möglich, solange ein Update installiert wird.", 5000)
             return
         if self.background_tasks.is_running("backup"):
             self._show_status("Es läuft bereits eine Sicherung …", 5000)

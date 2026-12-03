@@ -22,13 +22,15 @@ def call_number(call: CallRecord) -> str | None:
 
 
 def port_device_display(device: str | None, port: str | None) -> str:
-    """"-1" ist der Box-interne Platzhalter für "kein Gerät" (z.B. abgelehnte
+    """ "-1" ist der Box-interne Platzhalter für "kein Gerät" (z.B. abgelehnte
     Anrufe) - defensiv auch hier herausfiltern, falls er je durchrutscht."""
     parts = [value for value in (device, port) if value and value != "-1"]
     return " / ".join(parts) or "-"
 
 
-def contact_display_label(is_anonymous: bool, display_name: str | None, fallback: str = "Unbekannt") -> str:
+def contact_display_label(
+    is_anonymous: bool, display_name: str | None, fallback: str = "Unbekannt"
+) -> str:
     """Anzeigename eines Anrufers. *fallback* greift, wenn kein Anzeigename bekannt
     ist (in der Anrufliste die Rufnummer statt "Unbekannt", da dort immer eine
     Nummer vorliegt)."""

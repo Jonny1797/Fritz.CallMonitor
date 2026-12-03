@@ -21,15 +21,27 @@ _SEEN_KEY = "missed_calls_last_seen_at"
 def _store_call(connection, number, when, call_type=1):
     CallRepository(connection).insert(
         contact_id=ContactRepository(connection).upsert(number, is_anonymous=number == "anonymous"),
-        call_type=call_type, caller_number=number, called_number=None, port=None, device=None,
-        call_date=when, duration_seconds=65, raw_name=None,
+        call_type=call_type,
+        caller_number=number,
+        called_number=None,
+        port=None,
+        device=None,
+        call_date=when,
+        duration_seconds=65,
+        raw_name=None,
     )
 
 
 def _store_voicemail(connection, number, when):
     VoicemailRepository(connection).insert_or_update(
-        tam_index=0, box_path=f"/p/{when}", caller_number=number, called_number=None,
-        message_date=when, duration_seconds=5, raw_name=None, is_new=True,
+        tam_index=0,
+        box_path=f"/p/{when}",
+        caller_number=number,
+        called_number=None,
+        message_date=when,
+        duration_seconds=5,
+        raw_name=None,
+        is_new=True,
     )
 
 
@@ -58,9 +70,12 @@ def _ago(**delta) -> str:
 
 def test_one_row_per_person_with_counts_last_time_and_badge(qtbot, connection):
     LocalPhonebookRepository(connection).create(
-        display_name="Mama", notes=None,
-        numbers=[("+491761111111", "+491761111111", "mobile", True),
-                 ("+49301234567", "+49301234567", "home", False)],
+        display_name="Mama",
+        notes=None,
+        numbers=[
+            ("+491761111111", "+491761111111", "mobile", True),
+            ("+49301234567", "+49301234567", "home", False),
+        ],
     )
     _store_call(connection, "+491761111111", _ago(days=3), call_type=1)
     _store_call(connection, "+49301234567", _ago(days=2), call_type=1)

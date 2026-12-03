@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -74,6 +74,7 @@ _QUICK_RANGES = [
 
 class PeopleLayout(MainLayout):
     section_count = 0
+    chrome: ChromeBar  # hier immer vorhanden
 
     def __init__(
         self,
@@ -294,7 +295,7 @@ class PeopleLayout(MainLayout):
                 set_date_value(self.from_edit, None)
                 set_date_value(self.to_edit, None)
             else:
-                start = today - timedelta(days=1 if value == "yesterday" else value)
+                start = today - timedelta(days=1 if value == "yesterday" else cast(int, value))
                 end = start if value == "yesterday" or value == 0 else today
                 set_date_value(self.from_edit, start)
                 set_date_value(self.to_edit, end)
@@ -347,7 +348,7 @@ class PeopleLayout(MainLayout):
         self._right.setCurrentWidget(self._thread)
 
     def mark_all_seen(self) -> None:
-        """"Alle als gesehen markieren": verschiebt den globalen Zeitpunkt auf jetzt."""
+        """ "Alle als gesehen markieren": verschiebt den globalen Zeitpunkt auf jetzt."""
         SyncStateRepository(self._conn).set(GLOBAL_SEEN_KEY, datetime.now().isoformat())
         self.reload()
 
@@ -430,9 +431,7 @@ class PeopleLayout(MainLayout):
         labels = {p.key: p.label for p in people(self._conn)}
         for entry in reversed(entries(self._conn, filter=self._filter)):
             what = (
-                "Anrufbeantworter"
-                if entry.call_type is None
-                else call_types.label(entry.call_type)
+                "Anrufbeantworter" if entry.call_type is None else call_types.label(entry.call_type)
             )
             try:
                 when = datetime.fromisoformat(entry.date).strftime("%d.%m.%Y %H:%M")
@@ -480,14 +479,17 @@ class PeopleLayout(MainLayout):
                 return
         # Nicht in der Liste (noch ohne Einträge oder weggefiltert): Verlauf trotzdem öffnen.
         self._people_list.blockSignals(True)
-        self._people_list.setCurrentItem(None)
+        self._people_list.setCurrentRow(-1)
         self._people_list.blockSignals(False)
         self._thread.show_person(person_key)
         self._right.setCurrentWidget(self._thread)
 
     # Live calls: nur die laufende Anzeige (die Chronik zeigt gespeicherte Einträge)
     def on_live_ring(
-        self, connection_id: str, caller_number: str, called_number: str,
+        self,
+        connection_id: str,
+        caller_number: str,
+        called_number: str,
         at: datetime | None = None,
     ) -> None:
         self._live_ids.add(connection_id)

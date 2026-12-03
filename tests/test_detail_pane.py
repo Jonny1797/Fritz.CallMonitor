@@ -15,9 +15,12 @@ from tests.test_main_window import (
 
 def _anna(connection):
     contact_id = LocalPhonebookRepository(connection).create(
-        display_name="Anna", notes="Nachbarin",
-        numbers=[("+491761111111", "+491761111111", "mobile", True),
-                 ("+49301234567", "+49301234567", "home", False)],
+        display_name="Anna",
+        notes="Nachbarin",
+        numbers=[
+            ("+491761111111", "+491761111111", "mobile", True),
+            ("+49301234567", "+49301234567", "home", False),
+        ],
     )
     CallerDirectory.for_connection(connection).refresh_names()
     return contact_id

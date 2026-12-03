@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from fritz_callhistory.db.repository import VoicemailMessageRecord, VoicemailRepository
 from fritz_callhistory.fritz import call_types
-from fritz_callhistory.fritz.exceptions import FritzBoxError
+from fritz_callhistory.errors import AppError
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.gui.contact_actions import ContactActions
 from fritz_callhistory.gui.format import (
@@ -59,6 +59,8 @@ def _parse(value: str) -> datetime | None:
 
 
 class PersonThread(QWidget):
+    status_label: QLabel  # vor der Zuweisung schon in einem Lambda benutzt
+
     call_requested = Signal(str)
     reset_filter_requested = Signal()
     # Die Person wurde geöffnet und als gesehen markiert (Zähler in den Anordnungen aktualisieren).
@@ -166,8 +168,13 @@ class PersonThread(QWidget):
     def _mark_person_seen(self, person_key: str) -> None:
         """Öffnen einer Person: "gesehen bis" jetzt; neue Nachrichten auch auf der Box gelesen."""
         mark_person_opened(
-            self._conn, person_key, self._background_tasks, self._gateway, self,
-            self._on_marked_read, self.status_label.setText,
+            self._conn,
+            person_key,
+            self._background_tasks,
+            self._gateway,
+            self,
+            self._on_marked_read,
+            self.status_label.setText,
         )
         self.person_seen.emit()
 
@@ -246,8 +253,9 @@ class PersonThread(QWidget):
     def _clear_items(self) -> None:
         while self._items.count() > 1:
             item = self._items.takeAt(0)
-            if item.widget() is not None:
-                item.widget().deleteLater()
+            widget = item.widget() if item is not None else None
+            if widget is not None:
+                widget.deleteLater()
         self._bubbles = {}
 
     def _rebuild_items(self, history: list[HistoryEntry], header: PersonHeaderData) -> None:
@@ -290,14 +298,14 @@ class PersonThread(QWidget):
                 details.append(device)
             if number_type:
                 details.append(number_type)
-            bubble = CallBubble(
+            call_bubble = CallBubble(
                 "out" if outgoing else "in",
                 kind,
                 format_duration(entry.duration_seconds),
                 details,
                 entry.unseen,
             )
-            return aligned_row(bubble, "right" if outgoing else "left")
+            return aligned_row(call_bubble, "right" if outgoing else "left")
         text = " · ".join(part for part in (kind, clock, number_type) if part)
         rejected = call_type == call_types.CallType.REJECTED
         pill = CallPill("rejected" if rejected else "missed", text, entry.unseen)
@@ -375,5 +383,5 @@ class PersonThread(QWidget):
         self._voicemail_repo.delete(message.id)
         self.reload()
 
-    def _on_delete_failed(self, error: FritzBoxError) -> None:
+    def _on_delete_failed(self, error: AppError) -> None:
         self.status_label.setText(f"Löschen fehlgeschlagen: {error}")

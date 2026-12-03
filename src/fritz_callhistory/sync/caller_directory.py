@@ -9,6 +9,7 @@ Notizen). Notizen kommen nur aus dem Telefonbuch-Kontakt. Kein Cache.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
 from fritz_callhistory.db.repository import (
@@ -128,7 +129,7 @@ class CallerDirectory:
 
 
 def _resolve_name(
-    number: str, local: dict[str, tuple[str | None, str | None]], box: dict[str, str]
+    number: str, local: Mapping[str, tuple[str | None, str | None]], box: dict[str, str]
 ) -> str | None:
     """Namensvorrang an einer Stelle: Telefonbuch-Kontakt, dann Box-Telefonbuch."""
     local_name = local.get(number, (None, None))[0]

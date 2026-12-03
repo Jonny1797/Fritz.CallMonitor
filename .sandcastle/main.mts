@@ -45,6 +45,16 @@ const branch = `ralph/${stamp}`;
 // worktree so it survives every iteration and never ends up in a commit.
 const progressDir = resolve(".sandcastle/runs", stamp);
 const progressFile = join(progressDir, "progress.md");
+// The sandbox sees none of the host's skills or plugins; these pinned copies
+// are all it gets (see .sandcastle/skills/README.md).
+const mounts = [
+  { hostPath: progressDir, sandboxPath: "/home/agent/progress" },
+  {
+    hostPath: resolve(".sandcastle/skills"),
+    sandboxPath: "/home/agent/.claude/skills",
+    readonly: true,
+  },
+];
 
 // --- Forgejo credentials ---------------------------------------------------
 // Looked up before the run starts, so a missing one stops it now and not only
@@ -102,6 +112,9 @@ if (ahead) {
   process.exit(1);
 }
 const baseSha = git("rev-parse", `${REMOTE}/${BASE}`);
+// The repo's pre-commit hook (ruff, ruff format, mypy) guards every commit the
+// agents make; the worktrees share this repo's config.
+git("config", "core.hooksPath", ".githooks");
 // Sandcastle checks out an existing branch as is, so this pins the base.
 git("branch", branch, baseSha);
 mkdirSync(progressDir, { recursive: true });
@@ -112,7 +125,7 @@ mkdirSync(progressDir, { recursive: true });
 // line for the tool calls between them, and the tail of each feedback-loop run.
 const CHECK_TAIL_LINES = 6;
 // Only where a command starts, so prose in a heredoc or commit message is no match.
-const CHECK_COMMAND = /(^\s*|[;&|(]\s*)uv run (pytest|ruff)(\s|$)/m;
+const CHECK_COMMAND = /(^\s*|[;&|(]\s*)uv run (pytest|ruff|mypy)(\s|$)/m;
 const STATUS = /<status>([\s\S]*?)<\/status>/;
 const checkCalls = new Set<string>();
 const toolCounts = new Map<string, number>();
@@ -204,7 +217,7 @@ const result = await run({
     onAgentStreamEvent: echo,
   },
   sandbox: docker({
-    mounts: [{ hostPath: progressDir, sandboxPath: "/home/agent/progress" }],
+    mounts,
   }),
   agent: claudeCode(MODEL),
   promptFile: "./.sandcastle/prompt.md",
@@ -230,6 +243,38 @@ if (commits === 0) {
   git("branch", "-D", branch);
   process.exit(0);
 }
+
+// --- Mechanical tick check ---------------------------------------------------
+// Catches what needs no judgement before the reviewer starts: a box ticked
+// although its own note says it is not met, or a tick whose named test does
+// not exist on the branch. The reviewer gets the result as context.
+const tickProblems = (progress: string): string[] => {
+  const tests = new Set(
+    git("grep", "-h", "-o", "-E", "def test_[A-Za-z0-9_]+", branch, "--", "tests")
+      .split("\n")
+      .map((l) => l.replace(/^.*def /, "")),
+  );
+  const problems: string[] = [];
+  for (const line of progress.split("\n")) {
+    if (!/^\s*- \[x\]/i.test(line)) continue;
+    const short = line.trim().slice(0, 120);
+    if (/\bpartly\b|\bpartially\b|not covered|not tested|untested/i.test(line)) {
+      problems.push(`Ticked but its note says it is not (fully) met: ${short}`);
+    }
+    for (const [, name] of line.matchAll(/`(test_[A-Za-z0-9_]+)`/g)) {
+      if (!tests.has(name)) problems.push(`Ticked with a test that does not exist (${name}): ${short}`);
+    }
+  }
+  return problems;
+};
+const progressBeforeReview = existsSync(progressFile)
+  ? readFileSync(progressFile, "utf8")
+  : "";
+const tickCheck = tickProblems(progressBeforeReview);
+const tickCheckText = tickCheck.length
+  ? tickCheck.map((p) => `- ${p}`).join("\n")
+  : "(no problems found)";
+console.log(`\n── Tick check ──\n${tickCheckText}`);
 
 // --- Review pass -------------------------------------------------------------
 // One fresh-context agent reviews the whole run on the same branch. It checks
@@ -261,11 +306,11 @@ try {
       onAgentStreamEvent: echoOutput,
     },
     sandbox: docker({
-      mounts: [{ hostPath: progressDir, sandboxPath: "/home/agent/progress" }],
+      mounts,
     }),
     agent: claudeCode(REVIEW_MODEL),
     promptFile: "./.sandcastle/review.md",
-    promptArgs: { BASE_SHA: baseSha },
+    promptArgs: { BASE_SHA: baseSha, TICK_CHECK: tickCheckText },
     maxIterations: 1,
     branchStrategy: { type: "branch", branch },
     hooks: {

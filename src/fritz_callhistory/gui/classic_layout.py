@@ -80,9 +80,7 @@ class ClassicLayout(MainLayout):
             lambda _message: self._detail.voicemail_panel.play()
         )
         self._phonebook_tab.contact_selected.connect(self._detail.edit_contact)
-        self._phonebook_tab.new_contact_requested.connect(
-            lambda: self._detail.edit_contact(None)
-        )
+        self._phonebook_tab.new_contact_requested.connect(lambda: self._detail.edit_contact(None))
 
         self._connection = connection
         self._nav = SideNav(_SECTIONS)
@@ -145,7 +143,7 @@ class ClassicLayout(MainLayout):
         for entries in self._stack.findChildren(QListWidget):
             entries.blockSignals(True)
             try:
-                entries.setCurrentItem(None)
+                entries.setCurrentRow(-1)
                 entries.clearSelection()
             finally:
                 entries.blockSignals(False)
@@ -221,7 +219,10 @@ class ClassicLayout(MainLayout):
         self._calls_tab.show_person(person_key)
 
     def on_live_ring(
-        self, connection_id: str, caller_number: str, called_number: str,
+        self,
+        connection_id: str,
+        caller_number: str,
+        called_number: str,
         at: datetime | None = None,
     ) -> None:
         self._calls_tab.on_live_ring(connection_id, caller_number, called_number, at)

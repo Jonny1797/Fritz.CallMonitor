@@ -15,8 +15,12 @@ from tests.fakes import FakeGateway
 
 def test_save_persists_config_and_password(qtbot, mocker):
     mock_config_save = mocker.patch("fritz_callhistory.gui.credentials_dialog.config_module.save")
-    mock_set_password = mocker.patch("fritz_callhistory.gui.credentials_dialog.credentials.set_password")
-    mocker.patch("fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None)
+    mock_set_password = mocker.patch(
+        "fritz_callhistory.gui.credentials_dialog.credentials.set_password"
+    )
+    mocker.patch(
+        "fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None
+    )
 
     dialog = CredentialsDialog(Config(), BackgroundTasks(), FakeGateway())
     qtbot.addWidget(dialog)
@@ -37,7 +41,9 @@ def test_save_without_password_input_keeps_stored_password(qtbot, mocker):
         "fritz_callhistory.gui.credentials_dialog.credentials.get_password",
         return_value="already-stored",
     )
-    mock_set_password = mocker.patch("fritz_callhistory.gui.credentials_dialog.credentials.set_password")
+    mock_set_password = mocker.patch(
+        "fritz_callhistory.gui.credentials_dialog.credentials.set_password"
+    )
     mocker.patch("fritz_callhistory.gui.credentials_dialog.config_module.save")
 
     dialog = CredentialsDialog(Config(username="admin"), BackgroundTasks(), FakeGateway())
@@ -50,7 +56,9 @@ def test_save_without_password_input_keeps_stored_password(qtbot, mocker):
 
 
 def test_show_password_checkbox_toggles_echo_mode(qtbot, mocker):
-    mocker.patch("fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None)
+    mocker.patch(
+        "fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None
+    )
 
     dialog = CredentialsDialog(Config(), BackgroundTasks(), FakeGateway())
     qtbot.addWidget(dialog)
@@ -65,10 +73,14 @@ def test_show_password_checkbox_toggles_echo_mode(qtbot, mocker):
 
 
 def test_accept_runs_connection_test_and_accepts_on_success(qtbot, mocker):
-    mocker.patch("fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None)
+    mocker.patch(
+        "fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None
+    )
     test_fn = mocker.Mock(return_value=None)
 
-    dialog = CredentialsDialog(Config(), BackgroundTasks(), FakeGateway(handlers={"check_credentials": test_fn}))
+    dialog = CredentialsDialog(
+        Config(), BackgroundTasks(), FakeGateway(handlers={"check_credentials": test_fn})
+    )
     qtbot.addWidget(dialog)
     dialog._address_edit.setText("192.168.178.1")
     dialog._username_edit.setText("admin")
@@ -81,13 +93,17 @@ def test_accept_runs_connection_test_and_accepts_on_success(qtbot, mocker):
 
 
 def test_accept_stays_open_and_shows_error_on_auth_failure(qtbot, mocker):
-    mocker.patch("fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None)
+    mocker.patch(
+        "fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None
+    )
     accept_spy = mocker.spy(CredentialsDialog, "accept")
 
     def failing_test_fn(address, username, password):
         raise FritzBoxAuthError("401 Unauthorized")
 
-    dialog = CredentialsDialog(Config(), BackgroundTasks(), FakeGateway(handlers={"check_credentials": failing_test_fn}))
+    dialog = CredentialsDialog(
+        Config(), BackgroundTasks(), FakeGateway(handlers={"check_credentials": failing_test_fn})
+    )
     qtbot.addWidget(dialog)
     dialog._address_edit.setText("192.168.178.1")
     dialog._username_edit.setText("admin")
@@ -102,13 +118,17 @@ def test_accept_stays_open_and_shows_error_on_auth_failure(qtbot, mocker):
 
 
 def test_accept_stays_open_and_shows_error_on_connection_failure(qtbot, mocker):
-    mocker.patch("fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None)
+    mocker.patch(
+        "fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None
+    )
     accept_spy = mocker.spy(CredentialsDialog, "accept")
 
     def failing_test_fn(address, username, password):
         raise FritzBoxConnectionError("Box nicht erreichbar")
 
-    dialog = CredentialsDialog(Config(), BackgroundTasks(), FakeGateway(handlers={"check_credentials": failing_test_fn}))
+    dialog = CredentialsDialog(
+        Config(), BackgroundTasks(), FakeGateway(handlers={"check_credentials": failing_test_fn})
+    )
     qtbot.addWidget(dialog)
     dialog._address_edit.setText("192.168.178.1")
     dialog._username_edit.setText("admin")
@@ -127,13 +147,17 @@ def test_accept_stays_open_and_shows_error_on_permission_denied(qtbot, mocker):
     # _on_test_permission_denied) - darf den Dialog deshalb NICHT schliessen,
     # sonst reproduziert das genau den vom Nutzer gemeldeten Bug (Dialog
     # schliesst trotz falscher Zugangsdaten).
-    mocker.patch("fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None)
+    mocker.patch(
+        "fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None
+    )
     accept_spy = mocker.spy(CredentialsDialog, "accept")
 
     def test_fn(address, username, password):
         raise FritzBoxPermissionError("fehlendes Recht")
 
-    dialog = CredentialsDialog(Config(), BackgroundTasks(), FakeGateway(handlers={"check_credentials": test_fn}))
+    dialog = CredentialsDialog(
+        Config(), BackgroundTasks(), FakeGateway(handlers={"check_credentials": test_fn})
+    )
     qtbot.addWidget(dialog)
     dialog._address_edit.setText("192.168.178.1")
     dialog._username_edit.setText("admin")
@@ -147,10 +171,14 @@ def test_accept_stays_open_and_shows_error_on_permission_denied(qtbot, mocker):
 
 
 def test_accept_with_empty_fields_shows_error_without_calling_test_fn(qtbot, mocker):
-    mocker.patch("fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None)
+    mocker.patch(
+        "fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None
+    )
     test_fn = mocker.Mock()
 
-    dialog = CredentialsDialog(Config(), BackgroundTasks(), FakeGateway(handlers={"check_credentials": test_fn}))
+    dialog = CredentialsDialog(
+        Config(), BackgroundTasks(), FakeGateway(handlers={"check_credentials": test_fn})
+    )
     qtbot.addWidget(dialog)
     dialog._address_edit.setText("")
     dialog._username_edit.setText("")
@@ -168,7 +196,11 @@ def test_accept_falls_back_to_stored_password_when_field_left_blank(qtbot, mocke
     )
     test_fn = mocker.Mock(return_value=None)
 
-    dialog = CredentialsDialog(Config(username="admin"), BackgroundTasks(), FakeGateway(handlers={"check_credentials": test_fn}))
+    dialog = CredentialsDialog(
+        Config(username="admin"),
+        BackgroundTasks(),
+        FakeGateway(handlers={"check_credentials": test_fn}),
+    )
     qtbot.addWidget(dialog)
     dialog._address_edit.setText("192.168.178.1")
     # Passwortfeld bleibt bewusst leer
@@ -180,7 +212,9 @@ def test_accept_falls_back_to_stored_password_when_field_left_blank(qtbot, mocke
 
 
 def test_cancel_stays_usable_while_check_runs_and_late_result_is_dropped(qtbot, mocker):
-    mocker.patch("fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None)
+    mocker.patch(
+        "fritz_callhistory.gui.credentials_dialog.credentials.get_password", return_value=None
+    )
     release = threading.Event()
 
     def slow_failing_fn(address, username, password):
@@ -188,7 +222,9 @@ def test_cancel_stays_usable_while_check_runs_and_late_result_is_dropped(qtbot, 
         raise FritzBoxAuthError("401")
 
     tasks = BackgroundTasks()
-    dialog = CredentialsDialog(Config(), tasks, FakeGateway(handlers={"check_credentials": slow_failing_fn}))
+    dialog = CredentialsDialog(
+        Config(), tasks, FakeGateway(handlers={"check_credentials": slow_failing_fn})
+    )
     qtbot.addWidget(dialog)
     dialog._address_edit.setText("192.168.178.1")
     dialog._username_edit.setText("admin")

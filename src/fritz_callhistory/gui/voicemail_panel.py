@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from fritz_callhistory.db.repository import VoicemailMessageRecord, VoicemailRepository
-from fritz_callhistory.fritz.exceptions import FritzBoxError
+from fritz_callhistory.errors import AppError
 from fritz_callhistory.gui import theme
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.gui.format import format_ms, format_when
@@ -39,6 +39,7 @@ NOTE_TEXT = (
 class VoicemailPanel(QFrame):
     # Die Nachricht wurde abgespielt (lokal als gelesen markiert): Listen neu laden.
     read_changed = Signal()
+    status_label: StatusLabel  # vor der Zuweisung schon in einem Lambda benutzt
     # Die Nachricht ist auf der Box und lokal gelöscht.
     deleted = Signal(object)
 
@@ -197,5 +198,5 @@ class VoicemailPanel(QFrame):
         self._repo.delete(message.id)
         self.deleted.emit(message)
 
-    def _on_delete_failed(self, error: FritzBoxError) -> None:
+    def _on_delete_failed(self, error: AppError) -> None:
         self.status_label.setText(f"Löschen fehlgeschlagen: {error}")

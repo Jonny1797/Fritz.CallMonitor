@@ -1,6 +1,10 @@
 import pytest
 
-from fritz_callhistory.sync.normalize import ANONYMOUS_NUMBER, format_number_display, normalize_number
+from fritz_callhistory.sync.normalize import (
+    ANONYMOUS_NUMBER,
+    format_number_display,
+    normalize_number,
+)
 
 
 @pytest.mark.parametrize("raw", [None, "", "   "])

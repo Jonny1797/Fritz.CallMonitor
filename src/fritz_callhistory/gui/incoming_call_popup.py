@@ -84,9 +84,7 @@ class IncomingCallPopup(QWidget):
         if person_key is not None:
             show_contact_button = QPushButton("Kontakt anzeigen")
             show_contact_button.setProperty("variant", "primary")
-            show_contact_button.clicked.connect(
-                lambda: self._on_open_contact_clicked(person_key)
-            )
+            show_contact_button.clicked.connect(lambda: self._on_open_contact_clicked(person_key))
             button_row.addWidget(show_contact_button)
         close_button = QPushButton("Schließen")
         close_button.setProperty("variant", "ghost")

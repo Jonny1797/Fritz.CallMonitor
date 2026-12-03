@@ -2,11 +2,14 @@
 
 ## Open `ready-for-agent` issues
 
-!`curl -fsS -H "Authorization: token $FORGEJO_READ_TOKEN" "${FORGEJO_URL%/}/api/v1/repos/projects/Fritz.CallMonitor/issues?state=open&type=issues&labels=ready-for-agent&limit=50" | jq '[.[] | {number, title, body, labels: [.labels[].name], assignees: [(.assignees // [])[].login]}]'`
+!`curl -fsS -H "Authorization: token $FORGEJO_READ_TOKEN" "${FORGEJO_URL%/}/api/v1/repos/projects/Fritz.CallMonitor/issues?state=open&type=issues&labels=ready-for-agent&limit=50" | jq '[.[] | {number, title, labels: [.labels[].name], assignees: [(.assignees // [])[].login], part_of: [.body // "" | scan("Part of #([0-9]+)") | .[0] | tonumber], blocked_by: ([.body // "" | (split("## Blocked by")[1] // "") | (split("\n## ")[0] // "") | scan("#([0-9]+)") | .[0] | tonumber] + [.body // "" | scan("(^|\\n)\\**[Bb]locked by:?\\**:? *#([0-9]+)") | .[1] | tonumber] | unique), children: [.body // "" | scan("- \\[[ xX]\\] #([0-9]+)") | .[0] | tonumber]}]'`
 
 This list is the sole source of truth for what work exists. Do not run your
 own unfiltered query to find more issues — if the list is empty, there is
-nothing to do.
+nothing to do. It holds no issue bodies, only what picking needs, parsed from
+them: `blocked_by` (the body's "Blocked by" lines or section), `part_of` (the
+issue's parent spec) and `children` (a parent spec's task list). Read the body
+of the issue you pick in step 3.
 
 ## Open pull requests
 
@@ -63,11 +66,11 @@ An issue is **feasible** when all of these hold:
 - it has no assignee;
 - it is not already done in this run (not listed in the progress log);
 - no open pull request above already references it;
-- every blocker (from the dependencies endpoint, or a `Blocked by: #n` line in
-  the body) is either closed or already done in this run;
+- every blocker (`blocked_by` above, plus the dependencies endpoint) is either
+  closed or already done in this run;
 - it is a concrete implementation ticket, not a parent spec whose work is
-  split into child issues (a body with a task list of `#n` children). A parent
-  spec counts as done when all its children are.
+  split into child issues (non-empty `children`, or another issue names it in
+  `part_of`). A parent spec counts as done when all its children are.
 
 Among the feasible issues, take the one with the lowest number.
 
@@ -81,7 +84,14 @@ reviewers. Instead, say in your final message why each remaining
 
 - Read the issue body and all comments. The issue is the spec; follow it,
   together with the parent spec if it has one (`Part of #n`).
+- If the issue reports a bug (wrong output, crash, regression), use the
+  `diagnosing-bugs` skill to find the cause before fixing it. You are
+  unattended: never wait for answers, and proceed with your own hypothesis
+  ranking. If you cannot build a failing feedback loop, treat the issue as
+  blocked (step 4) instead of asking for help.
 - Work test-first: write a failing test in `tests/`, make it pass, refactor.
+- Work in vertical slices: one test, then just enough code to pass it, then
+  the next test. Don't write all tests up front.
 - Test behavior through public interfaces (the CLI or a module's public
   functions), not internals: don't mock internal collaborators or call
   private helpers. A good test survives a refactor that keeps behavior.
@@ -96,8 +106,10 @@ reviewers. Instead, say in your final message why each remaining
 ## 4. Feedback loops (all must pass before committing)
 
 ```bash
+uv run mypy                # type check (src/)
+uv run ruff check .        # lint, line-length 100; `--fix` for autofixes
+uv run ruff format --check .   # style; if it fails, run: uv run ruff format .
 uv run pytest
-uv run ruff check .   # line-length 100; `uv run ruff check --fix .` for autofixes
 ```
 
 Never commit with failing tests. If you cannot get them green, do **not**

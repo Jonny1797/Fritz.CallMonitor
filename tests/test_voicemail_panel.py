@@ -14,8 +14,14 @@ from tests.fakes import FakeGateway
 
 def _insert(connection, **overrides):
     defaults = dict(
-        tam_index=0, box_path="/p", caller_number="+491712345678", called_number="+4969123456",
-        message_date="2026-06-01T10:00:00", duration_seconds=4, raw_name="Georg", is_new=True,
+        tam_index=0,
+        box_path="/p",
+        caller_number="+491712345678",
+        called_number="+4969123456",
+        message_date="2026-06-01T10:00:00",
+        duration_seconds=4,
+        raw_name="Georg",
+        is_new=True,
     )
     defaults.update(overrides)
     VoicemailRepository(connection).insert_or_update(**defaults)
@@ -169,7 +175,8 @@ def test_actions_do_not_start_once_quitting_has_begun(qtbot, connection, mocker)
     _yes(mocker)
     calls = []
     panel, tasks = _panel(
-        qtbot, connection,
+        qtbot,
+        connection,
         voicemail_audio=lambda m: calls.append("audio") or b"x",
         voicemail_delete=lambda m: calls.append("delete"),
     )

@@ -41,7 +41,7 @@ from fritz_callhistory.gui.contact_rows import (
 )
 from fritz_callhistory.gui.models import default_or_first_number, focus_search_edit
 from fritz_callhistory.gui.person_list import ROW_ROLE
-from fritz_callhistory.fritz.exceptions import FritzBoxError
+from fritz_callhistory.errors import AppError
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
 from fritz_callhistory.sync.box_gateway import BoxGateway
 from fritz_callhistory.sync.phonebook_io import (
@@ -170,7 +170,7 @@ class PhonebookTab(QWidget):
         """Wählt einen Kontakt in der Liste, ohne ``contact_selected`` auszulösen."""
         self.contact_list.blockSignals(True)
         try:
-            self.contact_list.setCurrentItem(None)
+            self.contact_list.setCurrentRow(-1)
             for index in range(self.contact_list.count()):
                 item = self.contact_list.item(index)
                 if item.data(ITEM_ROLE).id == contact_id:
@@ -284,7 +284,9 @@ class PhonebookTab(QWidget):
 
         contacts = self._telefonbuch.all_contacts()
         writer(path, contacts)
-        QMessageBox.information(self, "Export abgeschlossen", f"{len(contacts)} Kontakt(e) exportiert.")
+        QMessageBox.information(
+            self, "Export abgeschlossen", f"{len(contacts)} Kontakt(e) exportiert."
+        )
 
     def import_from_box(self, phonebook_ids: list[int]) -> None:
         """*phonebook_ids* kommt aus MainWindow._open_phonebook_import_dialog()'s
@@ -306,10 +308,12 @@ class PhonebookTab(QWidget):
     def _on_import_from_box_finished(self, imported: object) -> None:
         self.import_from_box_availability_changed.emit(self.can_import_from_box)
         QMessageBox.information(
-            self, "Import abgeschlossen", f"{imported} Kontakt(e) von der Box importiert/aktualisiert."
+            self,
+            "Import abgeschlossen",
+            f"{imported} Kontakt(e) von der Box importiert/aktualisiert.",
         )
         self._after_local_change()
 
-    def _on_import_from_box_failed(self, error: FritzBoxError) -> None:
+    def _on_import_from_box_failed(self, error: AppError) -> None:
         self.import_from_box_availability_changed.emit(self.can_import_from_box)
         QMessageBox.critical(self, "Import fehlgeschlagen", str(error))

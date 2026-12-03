@@ -75,7 +75,9 @@ class ContactRepository:
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._conn = connection
 
-    def upsert(self, primary_number: str, *, is_anonymous: bool = False, commit: bool = True) -> int:
+    def upsert(
+        self, primary_number: str, *, is_anonymous: bool = False, commit: bool = True
+    ) -> int:
         cursor = self._conn.execute(
             """
             INSERT INTO contacts (primary_number, is_anonymous)
@@ -222,10 +224,7 @@ class CallRepository:
         return cursor.rowcount > 0
 
     def for_contact(self, contact_id: int, limit: int | None = None) -> list[CallRecord]:
-        sql = (
-            "SELECT * FROM calls WHERE contact_id = ? "
-            "ORDER BY call_date DESC, box_call_id DESC"
-        )
+        sql = "SELECT * FROM calls WHERE contact_id = ? ORDER BY call_date DESC, box_call_id DESC"
         params: tuple = (contact_id,)
         if limit is not None:
             sql += " LIMIT ?"
@@ -467,6 +466,7 @@ class LocalPhonebookRepository:
             (display_name, notes, box_uniqueid, now, now),
         )
         contact_id = cursor.lastrowid
+        assert contact_id is not None  # nach einem INSERT immer gesetzt
         self._insert_numbers(contact_id, numbers)
         if commit:
             self._conn.commit()
@@ -574,9 +574,7 @@ class LocalPhonebookRepository:
         ).fetchone()
         return self._load(row["id"]) if row else None
 
-    def set_box_uniqueid(
-        self, contact_id: int, box_uniqueid: str, *, commit: bool = True
-    ) -> None:
+    def set_box_uniqueid(self, contact_id: int, box_uniqueid: str, *, commit: bool = True) -> None:
         self._conn.execute(
             "UPDATE phonebook_contacts SET box_uniqueid = ? WHERE id = ?",
             (box_uniqueid, contact_id),
@@ -658,9 +656,7 @@ class SyncStateRepository:
         self._conn = connection
 
     def get(self, key: str, default: str | None = None) -> str | None:
-        row = self._conn.execute(
-            "SELECT value FROM sync_state WHERE key = ?", (key,)
-        ).fetchone()
+        row = self._conn.execute("SELECT value FROM sync_state WHERE key = ?", (key,)).fetchone()
         return row["value"] if row else default
 
     def set(self, key: str, value: str) -> None:
@@ -784,9 +780,7 @@ class VoicemailRepository:
         genutzt direkt nach einem erfolgreichen MarkMessage-Aufruf auf der Box
         (Abspielen oder der explizite "Gelesen"-Button), damit die rot/fett-Markierung
         sofort verschwindet statt erst beim nächsten Sync."""
-        self._conn.execute(
-            "UPDATE voicemail_messages SET is_new = 0 WHERE id = ?", (message_id,)
-        )
+        self._conn.execute("UPDATE voicemail_messages SET is_new = 0 WHERE id = ?", (message_id,))
         self._conn.commit()
 
     def prune_missing(

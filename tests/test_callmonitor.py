@@ -1,4 +1,9 @@
-from fritz_callhistory.fritz.callmonitor import ConnectEvent, DisconnectEvent, RingEvent, parse_event
+from fritz_callhistory.fritz.callmonitor import (
+    ConnectEvent,
+    DisconnectEvent,
+    RingEvent,
+    parse_event,
+)
 
 
 def test_parse_ring_event_valid_line():

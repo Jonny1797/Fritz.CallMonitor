@@ -64,8 +64,7 @@ class BackupPanel(QWidget):
         self._backup_card = self._build_card(
             "archive",
             "Sicherung",
-            "Anrufe, Nachrichten und Telefonbuch werden in eine Datei gesichert, "
-            "die du auswählst.",
+            "Anrufe, Nachrichten und Telefonbuch werden in eine Datei gesichert, die du auswählst.",
             [self.backup_button, self.restore_button],
             info=self.last_backup_label,
         )

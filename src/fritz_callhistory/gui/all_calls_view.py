@@ -262,8 +262,12 @@ class AllCallsView(QWidget):
             unseen = self._is_unseen(call)
             if only_unseen and not unseen:
                 continue
-            build = live_call_row if isinstance(call, LiveCall) else call_row
-            row = build(call, unseen=unseen, number_types=self._number_types, today=today)
+            if isinstance(call, LiveCall):
+                row = live_call_row(
+                    call, unseen=unseen, number_types=self._number_types, today=today
+                )
+            else:
+                row = call_row(call, unseen=unseen, number_types=self._number_types, today=today)
             item = QListWidgetItem(plain_text(row))
             item.setData(ROW_ROLE, row)
             item.setData(ITEM_ROLE, call)
@@ -279,7 +283,10 @@ class AllCallsView(QWidget):
     # Live-Anrufe ---------------------------------------------------------------------
 
     def on_live_ring(
-        self, connection_id: str, caller_number: str, called_number: str,
+        self,
+        connection_id: str,
+        caller_number: str,
+        called_number: str,
         at: datetime | None = None,
     ) -> None:
         identity = self._caller_directory.register(caller_number)

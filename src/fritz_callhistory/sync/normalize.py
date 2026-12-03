@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import overload
+
 import phonenumbers
 
 ANONYMOUS_NUMBER = "anonymous"
@@ -38,6 +40,12 @@ def _fallback(raw: str) -> str:
     return digits or ANONYMOUS_NUMBER
 
 
+@overload
+def format_number_display(number: str, region: str = "DE") -> str: ...
+@overload
+def format_number_display(number: None, region: str = "DE") -> None: ...
+@overload
+def format_number_display(number: str | None, region: str = "DE") -> str | None: ...
 def format_number_display(number: str | None, region: str = "DE") -> str | None:
     """Menschenlesbar formatierte Darstellung einer Rufnummer (libphonenumber-
     Ländermetadaten, z.B. "+49 176 12345678") - NUR fürs Anzeigen. Niemals für

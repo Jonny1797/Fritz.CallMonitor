@@ -146,8 +146,7 @@ def test_csv_non_adjacent_rows_sharing_contact_id_group_together(tmp_path):
 def test_csv_invalid_contact_id_row_is_skipped_with_warning(tmp_path):
     path = tmp_path / "phonebook.csv"
     path.write_text(
-        "contact_id,display_name,notes,number,number_type\n"
-        "abc,Max Mustermann,,+491234567,mobile\n"
+        "contact_id,display_name,notes,number,number_type\nabc,Max Mustermann,,+491234567,mobile\n"
     )
 
     result = parse_csv(path)
@@ -223,9 +222,7 @@ def test_csv_thirdparty_schema_parses_multiple_numbers_per_row(tmp_path):
 
 def test_csv_thirdparty_schema_uses_company_when_no_personal_name(tmp_path):
     path = tmp_path / "contacts.csv"
-    path.write_text(
-        _THIRDPARTY_CSV_HEADER_LINE + 'NO;;;"Acme GmbH";;;;;;"+491234567";;;;;;;\n'
-    )
+    path.write_text(_THIRDPARTY_CSV_HEADER_LINE + 'NO;;;"Acme GmbH";;;;;;"+491234567";;;;;;;\n')
 
     result = parse_csv(path)
 

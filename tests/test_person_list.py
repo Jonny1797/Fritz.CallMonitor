@@ -1,6 +1,12 @@
 from datetime import date
 
-from fritz_callhistory.gui.format import detail_text, format_duration, format_when, initials, kind_of
+from fritz_callhistory.gui.format import (
+    detail_text,
+    format_duration,
+    format_when,
+    initials,
+    kind_of,
+)
 
 TODAY = date(2026, 11, 17)
 
@@ -33,5 +39,11 @@ def test_format_duration_with_hours():
 
 def test_kind_of_maps_box_codes():
     assert [kind_of(t) for t in (1, 2, 3, 9, 10, 11, None)] == [
-        "in", "missed", "out", "in", "rejected", "out", "vm",
+        "in",
+        "missed",
+        "out",
+        "in",
+        "rejected",
+        "out",
+        "vm",
     ]

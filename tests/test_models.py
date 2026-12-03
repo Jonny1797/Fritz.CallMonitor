@@ -19,7 +19,9 @@ def test_port_device_display_filters_placeholder(device, port, expected):
 
 
 def test_default_or_first_number_returns_none_without_numbers():
-    contact = LocalPhonebookContact(id=1, display_name="Nur Name", notes=None, box_uniqueid=None, numbers=[])
+    contact = LocalPhonebookContact(
+        id=1, display_name="Nur Name", notes=None, box_uniqueid=None, numbers=[]
+    )
 
     assert default_or_first_number(contact) is None
 
@@ -32,10 +34,18 @@ def test_default_or_first_number_returns_first_when_no_default_set():
         box_uniqueid=None,
         numbers=[
             PhonebookNumber(
-                id=1, number_raw="A", number_normalized="+491111111", number_type="home", is_default=False
+                id=1,
+                number_raw="A",
+                number_normalized="+491111111",
+                number_type="home",
+                is_default=False,
             ),
             PhonebookNumber(
-                id=2, number_raw="B", number_normalized="+492222222", number_type="mobile", is_default=False
+                id=2,
+                number_raw="B",
+                number_normalized="+492222222",
+                number_type="mobile",
+                is_default=False,
             ),
         ],
     )
@@ -51,10 +61,18 @@ def test_default_or_first_number_prefers_the_default_number():
         box_uniqueid=None,
         numbers=[
             PhonebookNumber(
-                id=1, number_raw="A", number_normalized="+491111111", number_type="home", is_default=False
+                id=1,
+                number_raw="A",
+                number_normalized="+491111111",
+                number_type="home",
+                is_default=False,
             ),
             PhonebookNumber(
-                id=2, number_raw="B", number_normalized="+492222222", number_type="mobile", is_default=True
+                id=2,
+                number_raw="B",
+                number_normalized="+492222222",
+                number_type="mobile",
+                is_default=True,
             ),
         ],
     )

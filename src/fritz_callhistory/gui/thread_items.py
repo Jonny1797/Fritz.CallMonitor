@@ -11,7 +11,15 @@ from html import escape
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QMouseEvent, QPainter
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 from fritz_callhistory.db.repository import VoicemailMessageRecord
 from fritz_callhistory.gui import theme
@@ -225,9 +233,7 @@ class VoicemailBubble(QFrame):
 
     def _apply_icons(self) -> None:
         self.delete_button.setIcon(theme.icon("trash", "missed", 14))
-        self.play_button.setIcon(
-            theme.icon("pause" if self._playing else "play", "surface", 14)
-        )
+        self.play_button.setIcon(theme.icon("pause" if self._playing else "play", "surface", 14))
 
     def set_playing(self, playing: bool) -> None:
         self._playing = playing

@@ -66,7 +66,9 @@ def make_progress_dialog(parent: QWidget, version: str) -> QProgressDialog:
 
     Nicht modal: Hauptfenster und Tray-Menü (Beenden) bleiben bedienbar; Beenden bricht den
     Download ab (MainWindow.closeEvent)."""
-    dialog = QProgressDialog(f"Version {version} wird heruntergeladen …", "Abbrechen", 0, 100, parent)
+    dialog = QProgressDialog(
+        f"Version {version} wird heruntergeladen …", "Abbrechen", 0, 100, parent
+    )
     dialog.setWindowTitle(TITLE)
     dialog.setWindowModality(Qt.WindowModality.NonModal)
     dialog.setMinimumDuration(0)

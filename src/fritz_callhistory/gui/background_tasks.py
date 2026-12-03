@@ -6,6 +6,7 @@ import os
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any, overload
 
 import shiboken6
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
@@ -13,8 +14,13 @@ from PySide6.QtCore import QObject, QThread, QTimer, Signal
 from fritz_callhistory.errors import AppError
 from fritz_callhistory.fritz.exceptions import FritzBoxError
 
-# Sekunden, die nach Beginn des Beendens auf laufende Aufgaben gewartet wird.
-DEFAULT_FAILSAFE_TIMEOUT_S = 10.0
+# Sekunden, die nach Beginn des Beendens auf laufende Aufgaben gewartet wird, bevor
+# hart beendet wird. Letzte Absicherung: fritz/client.py hat zwar ein Netzwerk-Timeout,
+# das deckt aber z.B. keinen hängenden DNS-Lookup ab (socket.getaddrinfo() kennt kein
+# Timeout). Muss länger sein als ein einzelner Box-Aufruf samt Wiederholung
+# (2 x 15 s + 1 s), sonst bricht der Failsafe eine Anfrage ab, die ihr eigenes Timeout
+# noch erreicht hätte - test_default_failsafe_outlasts_one_box_request prüft das.
+DEFAULT_FAILSAFE_TIMEOUT_S = 35.0
 
 
 class CancelHandle:
@@ -100,15 +106,38 @@ class BackgroundTasks(QObject):
         self._failsafe.setInterval(int(failsafe_timeout_s * 1000))
         self._failsafe.timeout.connect(self._on_failsafe)
 
-    def start(
+    @overload
+    def start[T](
         self,
-        fn: Callable[[], object],
+        fn: Callable[[], T],
         context: QObject,
-        on_success: Callable[[object], None],
+        on_success: Callable[[T], None],
+        on_error: Callable[[AppError], None],
+        key: str | None = None,
+    ) -> bool: ...
+
+    @overload
+    def start[T](
+        self,
+        fn: Callable[[TaskControl], T],
+        context: QObject,
+        on_success: Callable[[T], None],
         on_error: Callable[[AppError], None],
         key: str | None = None,
         *,
-        on_progress: Callable[[object], None] | None = None,
+        on_progress: Callable[[Any], None] | None = None,
+        cancel: CancelHandle | None = None,
+    ) -> bool: ...
+
+    def start(
+        self,
+        fn: Callable[..., Any],
+        context: QObject,
+        on_success: Callable[[Any], None],
+        on_error: Callable[[AppError], None],
+        key: str | None = None,
+        *,
+        on_progress: Callable[[Any], None] | None = None,
         cancel: CancelHandle | None = None,
     ) -> bool:
         """Startet *fn* im Hintergrund. Gibt False zurück, wenn der Start abgelehnt wurde
@@ -128,7 +157,7 @@ class BackgroundTasks(QObject):
             handle = cancel or CancelHandle()
             # Der Lambda-Körper liest `thread` erst beim Aufruf, also nach der Zuweisung unten.
             control = TaskControl(lambda v: thread.progress.emit(v), handle)
-            thread = _TaskThread(lambda: fn(control))  # type: ignore[call-arg]
+            thread = _TaskThread(lambda: fn(control))
         task = _Task(thread, key, context, on_success, on_error, on_progress)
         thread.progress.connect(lambda v, t=task: self._on_progress(t, v))
         self._tasks.append(task)
@@ -154,11 +183,7 @@ class BackgroundTasks(QObject):
             self._failsafe.start()
 
     def _on_progress(self, task: _Task, value: object) -> None:
-        if (
-            task.on_progress is not None
-            and not self._quitting
-            and shiboken6.isValid(task.context)
-        ):
+        if task.on_progress is not None and not self._quitting and shiboken6.isValid(task.context):
             task.on_progress(value)
 
     def _on_thread_finished(self, task: _Task) -> None:

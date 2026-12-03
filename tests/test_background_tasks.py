@@ -4,7 +4,7 @@ import pytest
 from PySide6.QtCore import QObject
 
 from fritz_callhistory.fritz.exceptions import FritzBoxAuthError, FritzBoxError
-from fritz_callhistory.gui.background_tasks import BackgroundTasks
+from fritz_callhistory.gui.background_tasks import DEFAULT_FAILSAFE_TIMEOUT_S, BackgroundTasks
 
 
 @pytest.fixture
@@ -243,3 +243,16 @@ def test_cancelled_task_gets_no_callbacks_once_quitting(qtbot, tasks):
     handle.cancel()
     qtbot.waitUntil(tasks.is_idle, timeout=3000)
     assert rec.successes == [] and rec.errors == []
+
+
+def test_default_failsafe_outlasts_one_box_request():
+    # Der Failsafe (os._exit) darf keine Box-Anfrage abschiessen, die ihr eigenes
+    # Timeout samt Wiederholung noch erreicht hätte. Die Konstanten leben in fritz/client.py,
+    # das gui/ nicht importieren darf - deshalb prüft dieser Test die Kopplung.
+    from fritz_callhistory.fritz import client
+
+    worst_case_s = (
+        client._MAX_ATTEMPTS * client._REQUEST_TIMEOUT_SECONDS
+        + (client._MAX_ATTEMPTS - 1) * client._RETRY_DELAY_SECONDS
+    )
+    assert DEFAULT_FAILSAFE_TIMEOUT_S > worst_case_s

@@ -150,9 +150,15 @@ def test_sync_calls_commits_once_for_the_whole_batch():
     migrate(connection)
     try:
         calls = [
-            _make_call(call_type=1, caller_number="030 1234567", date="2026-06-01T10:00:00", call_id=1),
-            _make_call(call_type=1, caller_number="030 7654321", date="2026-06-01T10:05:00", call_id=2),
-            _make_call(call_type=1, caller_number="030 1234567", date="2026-06-01T10:10:00", call_id=3),
+            _make_call(
+                call_type=1, caller_number="030 1234567", date="2026-06-01T10:00:00", call_id=1
+            ),
+            _make_call(
+                call_type=1, caller_number="030 7654321", date="2026-06-01T10:05:00", call_id=2
+            ),
+            _make_call(
+                call_type=1, caller_number="030 1234567", date="2026-06-01T10:10:00", call_id=3
+            ),
         ]
         service = _service(connection, calls)
         commits_before = connection.commit_count

@@ -43,7 +43,7 @@ class MainLayout(QWidget):
     def _make_backup_panel(
         self, connection: sqlite3.Connection, phonebook_tab: PhonebookTab
     ) -> BackupPanel:
-        """"Sicherung & Import" samt Verdrahtung - gleich in beiden Anordnungen; die
+        """ "Sicherung & Import" samt Verdrahtung - gleich in beiden Anordnungen; die
         Telefonbuch-Aktionen laufen über *phonebook_tab*."""
         panel = BackupPanel(connection)
         panel.backup_requested.connect(self.backup_requested)
@@ -109,7 +109,10 @@ class MainLayout(QWidget):
     # at: Zeitpunkt des Ereignisses; nur beim Nachspielen nach einem Wechsel der Anordnung
     # gesetzt, damit Dauer und Startzeit weiterlaufen statt neu zu beginnen.
     def on_live_ring(
-        self, connection_id: str, caller_number: str, called_number: str,
+        self,
+        connection_id: str,
+        caller_number: str,
+        called_number: str,
         at: datetime | None = None,
     ) -> None:
         pass

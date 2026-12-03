@@ -23,10 +23,10 @@ from PySide6.QtWidgets import (
 from fritz_callhistory import config as config_module
 from fritz_callhistory import credentials
 from fritz_callhistory.config import Config
+from fritz_callhistory.errors import AppError
 from fritz_callhistory.gui import theme
 from fritz_callhistory.fritz.exceptions import (
     FritzBoxAuthError,
-    FritzBoxError,
     FritzBoxPermissionError,
 )
 from fritz_callhistory.gui.background_tasks import BackgroundTasks
@@ -152,7 +152,7 @@ class CredentialsDialog(QDialog):
         self._status_label.setVisible(False)
         self.accept()
 
-    def _on_test_failed(self, exc: FritzBoxError) -> None:
+    def _on_test_failed(self, exc: AppError) -> None:
         if self._discarded:
             return
         self._set_busy(False)

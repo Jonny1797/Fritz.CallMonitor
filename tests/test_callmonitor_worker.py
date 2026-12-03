@@ -129,9 +129,7 @@ def test_call_monitor_thread_stop_during_reconnect_delay_does_not_hang(qtbot):
     # to reconnect_delay_seconds regardless of stop() having been called.
     unreachable_port = _free_port()
 
-    worker = CallMonitorThread(
-        "127.0.0.1", port=unreachable_port, reconnect_delay_seconds=5.0
-    )
+    worker = CallMonitorThread("127.0.0.1", port=unreachable_port, reconnect_delay_seconds=5.0)
     with qtbot.waitSignal(worker.connection_lost, timeout=3000):
         worker.start()
     time.sleep(0.05)  # worker is now inside the 5s reconnect wait

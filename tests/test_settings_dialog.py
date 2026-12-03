@@ -50,9 +50,7 @@ def test_save_without_phonebooks_loaded_keeps_base_phonebook_ids(qtbot, mocker):
     assert updated.phonebook_ids == [1, 2]
 
 
-def test_phonebooks_unavailable_keeps_all_checkbox_enabled_and_prefills_manual_field(
-    qtbot, mocker
-):
+def test_phonebooks_unavailable_keeps_all_checkbox_enabled_and_prefills_manual_field(qtbot, mocker):
     mocker.patch("fritz_callhistory.gui.settings_dialog.config_module.save")
     dialog = SettingsDialog(Config(phonebook_ids=[1, 2]))
     qtbot.addWidget(dialog)

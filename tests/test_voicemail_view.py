@@ -39,7 +39,8 @@ def _rows(view):
 
 def test_row_for_phonebook_contact_shows_number_and_type(qtbot, connection):
     LocalPhonebookRepository(connection).create(
-        display_name="Georgia", notes=None,
+        display_name="Georgia",
+        notes=None,
         numbers=[("+491712345678", "+491712345678", "mobile", False)],
     )
     CallerDirectory.for_connection(connection).refresh_names()
@@ -95,7 +96,8 @@ def test_new_messages_are_unseen_and_newest_first(qtbot, connection):
 
 def test_telefonbuch_name_beats_box_raw_name(qtbot, connection):
     LocalPhonebookRepository(connection).create(
-        display_name="Georgia", notes=None,
+        display_name="Georgia",
+        notes=None,
         numbers=[("+491712345678", "+491712345678", "home", False)],
     )
     CallerDirectory.for_connection(connection).refresh_names()
@@ -222,8 +224,12 @@ def test_reload_resolves_identities_in_constant_queries(qtbot, connection):
 
     def count(n):
         for i in range(n):
-            _insert_message(connection, box_path=f"p{n}-{i}", caller_number=f"+4917000000{i:02d}",
-                            message_date=f"2026-06-01T10:{i:02d}:00")
+            _insert_message(
+                connection,
+                box_path=f"p{n}-{i}",
+                caller_number=f"+4917000000{i:02d}",
+                message_date=f"2026-06-01T10:{i:02d}:00",
+            )
         statements = []
         connection.set_trace_callback(statements.append)
         view.reload()

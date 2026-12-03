@@ -132,8 +132,10 @@ def test_person_header_of_contact_lists_default_number_first(connection):
     contact_id = repo.create(
         display_name="Anna",
         notes="Chefin",
-        numbers=[("+49301234567", "+49301234567", "home", False),
-                 ("+491761111111", "+491761111111", "mobile", True)],
+        numbers=[
+            ("+49301234567", "+49301234567", "home", False),
+            ("+491761111111", "+491761111111", "mobile", True),
+        ],
     )
 
     header = person_header(connection, f"c{contact_id}")
@@ -210,9 +212,7 @@ def test_entries_respect_date_range_and_search_without_person_key(connection):
     _call(connection, "+49171111", "2026-11-10T10:00:00")
     _call(connection, "+4930222", "2026-11-10T11:00:00")
 
-    found = entries(
-        connection, filter=HistoryFilter(search="0171", date_from=date(2026, 11, 10))
-    )
+    found = entries(connection, filter=HistoryFilter(search="0171", date_from=date(2026, 11, 10)))
 
     assert [(e.number, e.date) for e in found] == [("+49171111", "2026-11-10T10:00:00")]
 
