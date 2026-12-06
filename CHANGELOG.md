@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-06
+
 ### Added
 
 - CI pipeline on Forgejo (`.forgejo/workflows/ci.yml`): every branch push runs the type check
